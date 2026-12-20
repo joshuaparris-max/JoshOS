@@ -359,6 +359,9 @@ void kmain(uint64_t loader_magic1, uint64_t loader_magic2, const void *loader_pa
     if (boot_context.smbios_phys != 0) {
         serial_write("JOSHOS_SMBIOS_OK\n");
     }
+    if (boot_context.command_line[0] != '\0') {
+        serial_write("JOSHOS_CMDLINE_OK\n");
+    }
 
     pmm_status_t pmm_status = pmm_init(&boot_context);
     if (pmm_status != PMM_OK) {
