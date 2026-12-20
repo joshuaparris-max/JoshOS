@@ -417,6 +417,12 @@ static __attribute__((noreturn)) void kernel_after_paging(void) {
     }
     serial_write("JOSHOS_TIMER_IRQ_OK\n");
 
+    /* Before AP startup: deliberately isolate the first preemptible lane. */
+    if (!process_preemption_self_test()) {
+        serial_write("JOSHOS_ERROR_BSP_USER_PREEMPT\n");
+        halt_forever();
+    }
+
     if (!smp_self_ipi_test()) {
         serial_write("JOSHOS_ERROR_IPI_TEST\n");
         halt_forever();
