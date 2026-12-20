@@ -104,6 +104,7 @@ jobs:
           else
             gh release create "$TAG" "${assets[@]}" \
               --repo "$GITHUB_REPOSITORY" \
+              --latest=false \
               --title "JoshOS Native Kernel ${TAG}" \
               --notes-file "$notes"
           fi
