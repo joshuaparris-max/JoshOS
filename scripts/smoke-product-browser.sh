@@ -35,10 +35,11 @@ run_boot() {
     -monitor none
     -no-reboot
   )
-  if [[ -e /dev/kvm ]]; then
+  if [[ -r /dev/kvm && -w /dev/kvm ]]; then
     qemu_args=(-accel kvm "${qemu_args[@]}")
   fi
-  "$qemu" "${qemu_args[@]}" >/dev/null 2>&1 &
+  local qemu_log="browser-qemu-${pass}.log"
+  "$qemu" "${qemu_args[@]}" >"$qemu_log" 2>&1 &
   local pid=$!
 
   cleanup() {
@@ -72,6 +73,8 @@ run_boot() {
     if ! kill -0 "$pid" >/dev/null 2>&1; then
       echo "Product browser boot pass $pass exited before readiness." >&2
       cat "$log" >&2 || true
+      cat "$qemu_log" >&2 || true
+      cleanup
       trap - RETURN
       return 1
     fi
@@ -80,6 +83,9 @@ run_boot() {
 
   echo "Product browser boot pass $pass timed out." >&2
   cat "$log" >&2 || true
+  cat "$qemu_log" >&2 || true
+  cleanup
+  trap - RETURN
   return 1
 }
 
