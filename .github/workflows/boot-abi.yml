@@ -60,8 +60,11 @@ jobs:
           timeout 25s qemu-system-x86_64 -M q35 -smp 2 -m 256M -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=abi-evidence/OVMF_VARS.fd -cdrom JoshOS-0.1-x86_64.iso -nic user,model=e1000 -display none -serial stdio -monitor none -no-reboot > abi-evidence/limine-uefi.log 2>&1 || status=$?
           test "$status" -eq 0 -o "$status" -eq 124
           for log in abi-evidence/limine-bios.log abi-evidence/limine-uefi.log; do
-            grep -Fx JOSHOS_BOOT_ADAPTER_OK "$log"
-            grep -Fx JOSHOS_BOOT_OK "$log"
+            tr -d '\r' < "$log" > "$log.normalized"
+            grep -Fx JOSHOS_BOOT_ADAPTER_OK "$log.normalized"
+            grep -Fx JOSHOS_BOOT_OK "$log.normalized"
+            grep -Fx JOSHOS_BOOT_LOADER=Limine "$log.normalized"
+            rm "$log.normalized"
           done
       - name: JoshBootloader BIOS and UEFI with same kernel
         run: |
@@ -72,6 +75,16 @@ jobs:
           sha256sum -c abi-evidence/kernel.sha256
           cp abi-producer/build/bridge.log abi-evidence/josh-bios.log
           cp abi-producer/build/uefi.log abi-evidence/josh-uefi.log
+          for log in abi-evidence/josh-bios.log abi-evidence/josh-uefi.log; do
+            tr -d '\r' < "$log" > "$log.normalized"
+            grep -Fx JOSHOS_BOOT_ABI_SNAPSHOT_OK "$log.normalized"
+            grep -Fx JOSHOS_BOOT_OK "$log.normalized"
+          done
+          grep -Fx JOSHOS_BOOT_FIRMWARE_TYPE=0x0000000000000001 abi-evidence/josh-bios.log.normalized
+          grep -Fx JOSHOS_BOOT_FIRMWARE_TYPE=0x0000000000000002 abi-evidence/josh-uefi.log.normalized
+          grep -Fx 'JOSHOS_BOOT_LOADER=JoshBootloader BIOS' abi-evidence/josh-bios.log.normalized
+          grep -Fx 'JOSHOS_BOOT_LOADER=JoshBootloader UEFI' abi-evidence/josh-uefi.log.normalized
+          rm abi-evidence/josh-*.log.normalized
           sha256sum abi-producer/build/stage2.bin abi-producer/build/BOOTX64.EFI abi-producer/build/joshbios-joshos.img abi-producer/build/joshuefi.img > abi-evidence/producer-artifacts.sha256
           printf '%s\n' 'Four boot paths passed with one kernel SHA-256.' > abi-evidence/VERIFIED.txt
       - name: Retain logs even on failure
