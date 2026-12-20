@@ -35,7 +35,7 @@ long native_main(void) {
     long out=get(JOSH_KIND_CONSOLE,JOSH_RIGHT_WRITE);
     long input=get(JOSH_KIND_INPUT,JOSH_RIGHT_READ);
     long program=get(JOSH_KIND_PROGRAM,JOSH_RIGHT_EXEC);
-    if(out<0 || input<0 || program<0 || call(JOSH_SYS_ABI,0,0,0)!=3) return 1;
+    if(out<0 || input<0 || program<0 || call(JOSH_SYS_ABI,0,0,0)!=4) return 1;
     say(out,"JoshOS native init\n");
     event_t event;
     if(call(JOSH_SYS_INPUT_WAIT,input,(long)&event,2)==0)

@@ -245,6 +245,12 @@ static __attribute__((noreturn)) void kernel_after_paging(void) {
         serial_write("JOSHOS_ERROR_PROCESS_LIFECYCLE_TEST\n");
         halt_forever();
     }
+    pci_init();
+    if (pci_device_count() == 0 || pci_inventory_truncated()) {
+        serial_write("JOSHOS_ERROR_PCI_ENUMERATION\n");
+        halt_forever();
+    }
+    serial_write("JOSHOS_PCI_OK\n");
     if (!process_elf_self_test()) {
         serial_write("JOSHOS_ERROR_PROCESS_ELF_TEST\n");
         halt_forever();
@@ -271,13 +277,6 @@ static __attribute__((noreturn)) void kernel_after_paging(void) {
         halt_forever();
     }
     serial_write("JOSHOS_HEAP_SELF_TEST_OK\n");
-
-    pci_init();
-    if (pci_device_count() == 0) {
-        serial_write("JOSHOS_ERROR_PCI_ENUMERATION\n");
-        halt_forever();
-    }
-    serial_write("JOSHOS_PCI_OK\n");
 
     if (!net_self_test()) {
         serial_write("JOSHOS_ERROR_NET_LOOPBACK\n");
@@ -320,6 +319,34 @@ static __attribute__((noreturn)) void kernel_after_paging(void) {
         serial_write("\n");
         halt_forever();
     }
+
+    /* Boot-time audit after the supported drivers have taken ownership. */
+    for (uint32_t i = 0; i < pci_device_count(); ++i) {
+        pci_inventory_record_t record;
+        if (!pci_inventory_read(i, &record)) halt_forever();
+        serial_write("JOSHOS_PCI_RECORD=");
+        serial_write_hex64(((uint64_t)record.bus << 16) |
+                           ((uint64_t)record.device << 8) | record.function);
+        serial_write(",");
+        serial_write_hex64(((uint64_t)record.vendor_id << 16) | record.device_id);
+        serial_write(",");
+        serial_write_hex64(((uint64_t)record.class_code << 16) |
+                           ((uint64_t)record.subclass << 8) | record.prog_if);
+        serial_write(",");
+        serial_write_hex64(record.matched_driver);
+        serial_write(",");
+        serial_write_hex64(record.owner);
+        serial_write(",");
+        serial_write_hex64(record.claim_size);
+        serial_write("\n");
+        if (record.owner) {
+            pci_resource_t unused;
+            if (pci_claim_mmio(pci_device_at(i), (pci_driver_t)record.owner,
+                               record.claimed_bar, 1, &unused) != PCI_ALREADY_CLAIMED)
+                halt_forever();
+        }
+    }
+    serial_write("JOSHOS_PCI_INVENTORY_OK\n");
 
     acpi_status_t acpi_status =
         acpi_kernel_discover(&boot_context, &platform_info);

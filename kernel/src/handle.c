@@ -15,6 +15,7 @@ static uint64_t issue_token(void) {
 static uint32_t allowed_rights(handle_kind_t kind) {
     if (kind == HANDLE_CONSOLE) return HANDLE_WRITE;
     if (kind == HANDLE_INPUT) return HANDLE_READ | HANDLE_QUERY;
+    if (kind == HANDLE_PCI_INVENTORY) return HANDLE_QUERY;
     if (kind == HANDLE_WORKSPACE || kind == HANDLE_FILE) return HANDLE_READ | HANDLE_WRITE;
     if (kind == HANDLE_PROGRAM) return HANDLE_EXEC;
     return 0;

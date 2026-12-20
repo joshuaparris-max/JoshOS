@@ -1,0 +1,45 @@
+# shellcheck shell=bash
+
+# Export the rendering environment for one of the two supported modes.
+# Safe mode keeps KMS enabled; it only selects software compositing, software
+# Mesa clients and the software cursor.
+joshos_export_graphics_mode() {
+  case "$1" in
+    software)
+      export WLR_RENDERER=pixman
+      export WLR_NO_HARDWARE_CURSORS=1
+      export LIBGL_ALWAYS_SOFTWARE=1
+      export JOSH_SAFE_GRAPHICS=1
+      ;;
+    hardware)
+      unset WLR_RENDERER WLR_NO_HARDWARE_CURSORS LIBGL_ALWAYS_SOFTWARE JOSH_SAFE_GRAPHICS
+      ;;
+    *)
+      return 2
+      ;;
+  esac
+}
+
+# Run the compositor. If the normal hardware-rendered path exits, retry with
+# the software renderer instead of repeatedly launching the same failing path.
+# Arguments: MODE ATTEMPTS LAUNCH_COMMAND [ARGS...]
+joshos_run_compositor() {
+  local mode="$1"
+  local attempts="$2"
+  shift 2
+  local attempt
+  for ((attempt = 1; attempt <= attempts; attempt++)); do
+    if [[ "$mode" == hardware && "$attempt" -gt 1 ]]; then
+      mode=software
+      joshos_export_graphics_mode software
+      logger -t josh-os-session "JOSHOS_GRAPHICS_FALLBACK mode=software reason=compositor-exit attempt=$attempt"
+    fi
+    logger -t josh-os-session "JOSHOS_GRAPHICS_LAUNCH mode=$mode attempt=$attempt"
+    if "$@"; then
+      return 0
+    fi
+    logger -t josh-os-session "labwc exited unsuccessfully (attempt $attempt mode=$mode)"
+    sleep "${JOSHOS_GRAPHICS_RETRY_DELAY:-2}"
+  done
+  return 1
+}

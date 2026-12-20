@@ -254,11 +254,42 @@ static void test_scan_validation(void) {
     assert(pci_scan(&access, NULL, NULL, NULL) == PCI_BAD_ARGUMENT);
 }
 
+static void test_resources(void) {
+    pci_device_t d = {0};
+    pci_resource_t r;
+    d.bars[0] = 0xfebc0000u;
+    assert(pci_resource_from_mask(&d, 0, 0xfffe0000u, 0, &r) == PCI_OK);
+    assert(r.size == 0x20000u && r.base == 0xfebc0000u && !r.is_io);
+    assert(pci_resource_contains(&r, 0, 0x20000u));
+    assert(pci_resource_contains(&r, 0x1ffffu, 1));
+    assert(!pci_resource_contains(&r, 0x1ffffu, 2));
+    assert(!pci_resource_contains(&r, UINT64_MAX, 1));
+    assert(!pci_resource_contains(&r, 0, 0));
+    assert(pci_resource_from_mask(&d, 0, 0xfffa0000u, 0, &r) == PCI_RESOURCE_BOUNDS);
+    d.bars[1] = 0xc001u;
+    assert(pci_resource_from_mask(&d, 1, 0xffe1u, 0, &r) == PCI_OK);
+    assert(r.is_io && r.size == 32u && r.base == 0xc000u);
+    d.bars[2] = 0x00000004u;
+    d.bars[3] = 0x00000012u;
+    assert(pci_resource_from_mask(&d, 2, 0xffe00004u, UINT32_MAX, &r) == PCI_OK);
+    assert(r.is_64bit && r.size == 0x200000u);
+    assert(pci_resource_from_mask(&d, 3, UINT32_MAX, 0, &r) == PCI_UNSUPPORTED_BAR);
+    d.vendor_id = 0x8086u; d.device_id = 0x100eu; d.class_code = 2u;
+    assert(pci_match_driver(&d) == PCI_DRIVER_E1000);
+    d.class_code = 1u; d.subclass = 6u; d.prog_if = 1u;
+    assert(pci_match_driver(&d) == PCI_DRIVER_AHCI);
+    d.prog_if = 0;
+    assert(pci_match_driver(&d) == PCI_DRIVER_NONE);
+    assert(pci_device_owner(&d) == PCI_DRIVER_NONE);
+    assert(pci_claim_mmio(&d, PCI_DRIVER_AHCI, 0, 1, &r) == PCI_BAD_ARGUMENT);
+}
+
 int main(void) {
+    test_resources();
     test_config_address();
     test_memory_bar();
     test_invalid_bars();
-    for (int status = PCI_OK; status <= PCI_UNSUPPORTED_BAR; ++status) {
+    for (int status = PCI_OK; status <= PCI_ALREADY_CLAIMED; ++status) {
         assert(pci_status_string((pci_status_t)status) != NULL);
     }
     assert(pci_status_string((pci_status_t)999) != NULL);

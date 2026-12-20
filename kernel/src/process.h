@@ -58,6 +58,10 @@ process_status_t process_create_user(
  * Process owns all allocated leaf frames; no task is runnable until complete. */
 process_status_t process_spawn_elf(const void *image, size_t size,
     uint32_t console_rights, uint32_t input_rights, process_t **process_out);
+/* Explicit opt-in; existing spawn APIs never grant PCI inventory access. */
+process_status_t process_spawn_elf_with_inventory(const void *image, size_t size,
+    uint32_t console_rights, uint32_t input_rights, uint32_t inventory_rights,
+    process_t **process_out);
 int process_current_has_right(handle_kind_t kind, uint32_t rights);
 process_status_t process_spawn_session_elf(const void *image, size_t size,
     uint32_t console, uint32_t input, uint32_t workspace, int launch, process_t **out);

@@ -235,18 +235,16 @@ static e1000_status_t setup_rings(void) {
 
 e1000_status_t e1000_init(uint32_t *net_device_id_out) {
     if (!net_device_id_out) return E1000_PCI_ERROR;
-    zero_bytes(&state, sizeof(state));
-
     const pci_device_t *device =
         pci_find_device(E1000_VENDOR_INTEL, E1000_DEVICE_82540EM);
     if (!device) return E1000_NOT_FOUND;
+    if (pci_device_owner(device) != PCI_DRIVER_NONE) return E1000_PCI_ERROR;
+    zero_bytes(&state, sizeof(state));
 
+    pci_resource_t bar;
+    if (pci_claim_mmio(device, PCI_DRIVER_E1000, 0, E1000_MMIO_SIZE, &bar)
+        != PCI_OK) return E1000_PCI_ERROR;
     if (pci_enable_memory_busmaster(device) != PCI_OK) return E1000_PCI_ERROR;
-
-    pci_bar_t bar;
-    if (pci_decode_bar(device, 0, &bar) != PCI_OK || bar.is_io || bar.base == 0) {
-        return E1000_PCI_ERROR;
-    }
 
     state.mmio = (volatile uint32_t *)paging_map_mmio(bar.base, E1000_MMIO_SIZE);
     if (!state.mmio) return E1000_MMIO_ERROR;
