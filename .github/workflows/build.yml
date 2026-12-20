@@ -45,6 +45,9 @@ jobs:
       - name: AHCI storage smoke test
         run: make storage-smoke
 
+      - name: NVMe storage smoke test
+        run: make nvme-smoke
+
       - name: ARP/ICMP network smoke test
         run: make network-smoke
 

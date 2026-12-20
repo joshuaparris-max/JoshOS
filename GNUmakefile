@@ -16,11 +16,13 @@ STORAGE_TEST_DISK := storage-test.img
 NET_TEST_IMAGE := JoshOS-network-test-x86_64
 PERSISTENCE_TEST_IMAGE := JoshOS-persistence-test-x86_64
 PERSISTENCE_TEST_DISK := persistence-test.img
+NVME_TEST_IMAGE := JoshOS-nvme-test-x86_64
+NVME_TEST_DISK := nvme-test.img
 LIMINE_VERSION := 12.9.0
 LIMINE_SHA256 := 84059c93b4ea03994af6d614654c7095291388850ea7b258d64f9263abde5557
 LIMINE_URL := https://github.com/Limine-Bootloader/Limine/releases/download/v$(LIMINE_VERSION)/limine-binary.tar.gz
 
-.PHONY: all kernel host-tests run smoke storage-smoke network-smoke persistence-smoke keyboard-smoke input-smoke fault-smoke ring3-smoke ring3-input-smoke power-smoke clean distclean
+.PHONY: all kernel host-tests run smoke storage-smoke nvme-smoke network-smoke persistence-smoke keyboard-smoke input-smoke fault-smoke ring3-smoke ring3-input-smoke power-smoke clean distclean
 all: $(IMAGE).iso
 
 limine-binary.tar.gz:
@@ -130,6 +132,31 @@ storage-smoke: limine-binary/limine kernel/.deps-obtained limine.conf
 	$(MAKE) -C kernel clean
 	rm -f storage-boot.log $(STORAGE_TEST_IMAGE).iso $(STORAGE_TEST_DISK)
 
+nvme-smoke: limine-binary/limine kernel/.deps-obtained limine.conf
+	$(MAKE) -C kernel clean
+	python3 kernel/tests/make_storage_image.py $(NVME_TEST_DISK)
+	$(MAKE) IMAGE=$(NVME_TEST_IMAGE) EXTRA_CPPFLAGS=-DJOSHOS_NVME_TEST $(NVME_TEST_IMAGE).iso
+	rm -f nvme-boot.log
+	-timeout 15s qemu-system-x86_64 -M q35 -smp 2 -m 256M -cdrom $(NVME_TEST_IMAGE).iso \
+		-boot order=d \
+		-nic user,model=e1000 \
+		-drive file=$(NVME_TEST_DISK),if=none,id=nvme_disk,format=raw \
+		-device nvme,serial=JOSHOSNVME,drive=nvme_disk \
+		-display none -serial stdio -no-reboot > nvme-boot.log 2>&1
+	cat nvme-boot.log
+	grep -q JOSHOS_PCI_OK nvme-boot.log
+	grep -q JOSHOS_NVME_FOUND nvme-boot.log
+	grep -q JOSHOS_NVME_OK nvme-boot.log
+	grep -q JOSHOS_NVME_PARTITION_OK nvme-boot.log
+	grep -q JOSHOS_NVME_READ_OK nvme-boot.log
+	grep -q JOSHOS_NVME_FLUSH_OK nvme-boot.log
+	grep -q JOSHOS_NVME_WRITE_OK nvme-boot.log
+	grep -q JOSHOS_NVME_TEST_OK nvme-boot.log
+	grep -q JOSHOS_BOOT_OK nvme-boot.log
+	@echo "Josh OS NVMe storage smoke test passed."
+	$(MAKE) -C kernel clean
+	rm -f nvme-boot.log $(NVME_TEST_IMAGE).iso $(NVME_TEST_DISK)
+
 network-smoke: limine-binary/limine kernel/.deps-obtained limine.conf
 	$(MAKE) -C kernel clean
 	$(MAKE) IMAGE=$(NET_TEST_IMAGE) EXTRA_CPPFLAGS=-DJOSHOS_NET_TEST $(NET_TEST_IMAGE).iso
@@ -231,8 +258,8 @@ power-smoke: limine-binary/limine kernel/.deps-obtained limine.conf
 
 clean:
 	$(MAKE) -C kernel clean
-	rm -rf iso_root boot.log storage-boot.log persistence-boot.log net-boot.log $(STORAGE_TEST_DISK) $(PERSISTENCE_TEST_DISK) keyboard-smoke.log keyboard-smoke.monitor input-smoke.log input-smoke.monitor fault-boot.log divide-fault-boot.log page-fault-boot.log gp-fault-boot.log double-fault-boot.log ring3-boot.log ring3-input-boot.log power-smoke-*.log $(IMAGE).iso $(STORAGE_TEST_IMAGE).iso $(NET_TEST_IMAGE).iso $(PERSISTENCE_TEST_IMAGE).iso $(FAULT_IMAGE).iso $(DIVIDE_FAULT_IMAGE).iso $(PAGE_FAULT_IMAGE).iso $(GP_FAULT_IMAGE).iso $(DOUBLE_FAULT_IMAGE).iso $(RING3_IMAGE).iso $(RING3_INPUT_IMAGE).iso $(POWEROFF_IMAGE).iso $(REBOOT_IMAGE).iso
+	rm -rf iso_root boot.log storage-boot.log persistence-boot.log nvme-boot.log net-boot.log $(STORAGE_TEST_DISK) $(PERSISTENCE_TEST_DISK) $(NVME_TEST_DISK) keyboard-smoke.log keyboard-smoke.monitor input-smoke.log input-smoke.monitor fault-boot.log divide-fault-boot.log page-fault-boot.log gp-fault-boot.log double-fault-boot.log ring3-boot.log ring3-input-boot.log power-smoke-*.log $(IMAGE).iso $(STORAGE_TEST_IMAGE).iso $(NET_TEST_IMAGE).iso $(PERSISTENCE_TEST_IMAGE).iso $(NVME_TEST_IMAGE).iso $(FAULT_IMAGE).iso $(DIVIDE_FAULT_IMAGE).iso $(PAGE_FAULT_IMAGE).iso $(GP_FAULT_IMAGE).iso $(DOUBLE_FAULT_IMAGE).iso $(RING3_IMAGE).iso $(RING3_INPUT_IMAGE).iso $(POWEROFF_IMAGE).iso $(REBOOT_IMAGE).iso
 
 distclean:
 	$(MAKE) -C kernel distclean
-	rm -rf iso_root boot.log storage-boot.log persistence-boot.log net-boot.log $(STORAGE_TEST_DISK) $(PERSISTENCE_TEST_DISK) input-smoke.log input-smoke.monitor fault-boot.log divide-fault-boot.log page-fault-boot.log gp-fault-boot.log double-fault-boot.log ring3-boot.log ring3-input-boot.log power-smoke-*.log $(IMAGE).iso $(STORAGE_TEST_IMAGE).iso $(NET_TEST_IMAGE).iso $(PERSISTENCE_TEST_IMAGE).iso $(FAULT_IMAGE).iso $(DIVIDE_FAULT_IMAGE).iso $(PAGE_FAULT_IMAGE).iso $(GP_FAULT_IMAGE).iso $(DOUBLE_FAULT_IMAGE).iso limine-binary limine-binary.tar.gz
+	rm -rf iso_root boot.log storage-boot.log persistence-boot.log nvme-boot.log net-boot.log $(STORAGE_TEST_DISK) $(PERSISTENCE_TEST_DISK) $(NVME_TEST_DISK) input-smoke.log input-smoke.monitor fault-boot.log divide-fault-boot.log page-fault-boot.log gp-fault-boot.log double-fault-boot.log ring3-boot.log ring3-input-boot.log power-smoke-*.log $(IMAGE).iso $(STORAGE_TEST_IMAGE).iso $(NET_TEST_IMAGE).iso $(PERSISTENCE_TEST_IMAGE).iso $(NVME_TEST_IMAGE).iso $(FAULT_IMAGE).iso $(DIVIDE_FAULT_IMAGE).iso $(PAGE_FAULT_IMAGE).iso $(GP_FAULT_IMAGE).iso $(DOUBLE_FAULT_IMAGE).iso limine-binary limine-binary.tar.gz

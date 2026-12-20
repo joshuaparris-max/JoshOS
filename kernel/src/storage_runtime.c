@@ -1,6 +1,7 @@
 #include "storage_runtime.h"
 #include "ahci.h"
 #include "block.h"
+#include "nvme.h"
 #include "partition.h"
 #include "pci.h"
 #include "serial.h"
@@ -11,7 +12,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#ifdef JOSHOS_STORAGE_TEST
+#if defined(JOSHOS_STORAGE_TEST) || defined(JOSHOS_NVME_TEST)
 #define STORAGE_SECTOR_MAX 4096u
 
 static uint8_t sector_buffer[STORAGE_SECTOR_MAX];
@@ -20,7 +21,9 @@ static int bytes_equal(const uint8_t *a, const uint8_t *b, size_t length) {
     for (size_t i = 0; i < length; ++i) if (a[i] != b[i]) return 0;
     return 1;
 }
+#endif
 
+#ifdef JOSHOS_STORAGE_TEST
 static int test_partition_disk(const block_device_t *device) {
     static const uint8_t marker[] = "JOSHOS-STORAGE-READ-OK";
     static const uint8_t write_pattern[] = "JOSHOS-STORAGE-WRITE-OK";
@@ -56,6 +59,43 @@ static int test_partition_disk(const block_device_t *device) {
 }
 #endif
 
+#ifdef JOSHOS_NVME_TEST
+static int nvme_test_partition_disk(const block_device_t *device) {
+    static const uint8_t read_marker[] = "JOSHOS-STORAGE-READ-OK";
+    static const uint8_t write_pattern[] = "JOSHOS-NVME-WRITE-OK";
+
+    if (!device || device->sector_size < sizeof(read_marker) - 1u ||
+        device->sector_size < sizeof(write_pattern) - 1u ||
+        device->sector_size > STORAGE_SECTOR_MAX) return 0;
+
+    partition_table_t table;
+    if (partition_scan(device, &table) != PARTITION_OK || table.count == 0) return 0;
+
+    for (uint32_t p = 0; p < table.count; ++p) {
+        const partition_t *part = &table.entries[p];
+        if (part->sector_count < 2) continue;
+        if (block_read(device, part->first_lba, 1, sector_buffer) != BLOCK_OK) continue;
+        if (!bytes_equal(sector_buffer, read_marker, sizeof(read_marker) - 1u)) continue;
+
+        serial_write("JOSHOS_NVME_PARTITION_OK\n");
+        serial_write("JOSHOS_NVME_READ_OK\n");
+
+        for (uint32_t i = 0; i < device->sector_size; ++i) sector_buffer[i] = 0;
+        for (size_t i = 0; i < sizeof(write_pattern) - 1u; ++i) sector_buffer[i] = write_pattern[i];
+        if (block_write(device, part->first_lba + 1u, 1, sector_buffer) != BLOCK_OK) return 0;
+        if (block_flush(device) != BLOCK_OK) return 0;
+        serial_write("JOSHOS_NVME_FLUSH_OK\n");
+
+        for (uint32_t i = 0; i < device->sector_size; ++i) sector_buffer[i] = 0;
+        if (block_read(device, part->first_lba + 1u, 1, sector_buffer) != BLOCK_OK) return 0;
+        if (!bytes_equal(sector_buffer, write_pattern, sizeof(write_pattern) - 1u)) return 0;
+        serial_write("JOSHOS_NVME_WRITE_OK\n");
+        return 1;
+    }
+    return 0;
+}
+#endif
+
 int storage_runtime_init(const boot_context_t *boot) {
     if (!boot) return 0;
 
@@ -82,6 +122,25 @@ int storage_runtime_init(const boot_context_t *boot) {
             break;
         }
     }
+
+    nvme_status_t nvme = nvme_probe(boot);
+#if defined(JOSHOS_NVME_TEST)
+    if (nvme != NVME_OK) {
+        serial_write("JOSHOS_ERROR_NVME_INIT\n");
+        serial_write(nvme_status_string(nvme));
+        serial_write("\n");
+        return 0;
+    }
+    serial_write("JOSHOS_NVME_OK\n");
+    if (!nvme_test_partition_disk(nvme_disk(0))) {
+        serial_write("JOSHOS_ERROR_NVME_TEST\n");
+        return 0;
+    }
+    serial_write("JOSHOS_NVME_TEST_OK\n");
+    return 1;
+#else
+    if (nvme == NVME_OK) serial_write("JOSHOS_NVME_OK\n");
+#endif
 
     ahci_status_t ahci = ahci_probe(boot);
     if (ahci == AHCI_NO_CONTROLLER || ahci == AHCI_NO_DISK) {
