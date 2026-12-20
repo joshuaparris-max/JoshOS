@@ -340,11 +340,12 @@ ahci_status_t ahci_probe(const boot_context_t *boot) {
         controller_found = 1;
 
         pci_resource_t abar_bar;
-        if (pci_claim_mmio(device, PCI_DRIVER_AHCI, 5, sizeof(hba_mem_t),
+        if (pci_claim_mmio(device, PCI_DRIVER_AHCI, 5, offsetof(hba_mem_t, ports),
                            &abar_bar) != PCI_OK) continue;
         if (pci_enable_memory_busmaster(device) != PCI_OK) return AHCI_IO_ERROR;
 
-        void *mapped = paging_map_mmio(abar_bar.base, sizeof(hba_mem_t));
+        void *mapped = paging_map_mmio(abar_bar.base, abar_bar.size < sizeof(hba_mem_t) ?
+                                      abar_bar.size : sizeof(hba_mem_t));
         if (!mapped) return AHCI_MMIO_ERROR;
         volatile hba_mem_t *hba = mapped;
         hba->ghc |= AHCI_GHC_AE;
@@ -352,6 +353,9 @@ ahci_status_t ahci_probe(const boot_context_t *boot) {
 
         for (uint32_t port_index = 0; port_index < 32 && disk_count < AHCI_MAX_DISKS; ++port_index) {
             if (!(implemented & (1u << port_index))) continue;
+            if (!pci_resource_contains(&abar_bar,
+                    offsetof(hba_mem_t, ports) + port_index * sizeof(hba_port_t),
+                    sizeof(hba_port_t))) return AHCI_MMIO_ERROR;
             volatile hba_port_t *port = &hba->ports[port_index];
             if (!port_has_disk(port)) continue;
             if (init_port(boot, hba->cap, port, &disks[disk_count], disk_count)) disk_count++;
