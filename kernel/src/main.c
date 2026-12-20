@@ -125,6 +125,11 @@ static __attribute__((noreturn)) void kernel_after_paging(void) {
         halt_forever();
     }
     serial_write("JOSHOS_PAGING_PERMISSIONS_OK\n");
+    if (!gdt_guard_exception_stack() || !paging_address_space_self_test()) {
+        serial_write("JOSHOS_ERROR_VM_LIFECYCLE\n");
+        halt_forever();
+    }
+    serial_write("JOSHOS_ADDRESS_SPACE_LIFECYCLE_OK\n");
     panic_prepare(&boot_context);
 
 #if defined(JOSHOS_FAULT_TEST_UD2) || defined(JOSHOS_FAULT_TEST_DIVIDE) || defined(JOSHOS_FAULT_TEST_PAGE) || defined(JOSHOS_FAULT_TEST_GP) || defined(JOSHOS_FAULT_TEST_DOUBLE_FAULT)

@@ -67,6 +67,7 @@ smoke: $(IMAGE).iso
 	grep -q JOSHOS_PAGING_TABLES_OK boot.log
 	grep -q JOSHOS_PAGING_OWNED_OK boot.log
 	grep -q JOSHOS_PAGING_PERMISSIONS_OK boot.log
+	grep -q JOSHOS_ADDRESS_SPACE_LIFECYCLE_OK boot.log
 	grep -q JOSHOS_SCHEDULER_OK boot.log
 	grep -q JOSHOS_HEAP_OK boot.log
 	grep -q JOSHOS_HEAP_SELF_TEST_OK boot.log
@@ -138,6 +139,8 @@ ring3-smoke: limine-binary/limine kernel/.deps-obtained limine.conf
 	-timeout 10s qemu-system-x86_64 -M q35 -m 256M -cdrom $(RING3_IMAGE).iso -display none -serial stdio -no-reboot > ring3-boot.log 2>&1
 	cat ring3-boot.log
 	grep -q JOSHOS_SCHEDULER_OK ring3-boot.log
+	grep -q JOSHOS_ADDRESS_SPACE_LIFECYCLE_OK ring3-boot.log
+	grep -q JOSHOS_GUARDED_USER_KERNEL_STACK_OK ring3-boot.log
 	grep -q JOSHOS_USER_ELF_LOADED ring3-boot.log
 	grep -q JOSHOS_USER_PAGING_OK ring3-boot.log
 	grep -q JOSHOS_RING3_ENTER ring3-boot.log
