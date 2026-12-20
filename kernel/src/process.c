@@ -83,8 +83,8 @@ static process_t *current_user(void) {
     process_t *p = find_by_thread_id(scheduler_current_thread_id());
     return p && p->user_mode && p->state == PROCESS_RUNNING ? p : 0;
 }
-int process_grant_session(process_t *p, uint32_t workspace, int launch) {
-    if (!p || p->state != PROCESS_READY || (workspace & ~(HANDLE_READ | HANDLE_WRITE))) return 0;
+static int grant_session(process_t *p, uint32_t workspace, int launch) {
+    if (!p || p->state != PROCESS_BUILDING || (workspace & ~(HANDLE_READ | HANDLE_WRITE))) return 0;
     if (workspace && !handle_grant(&p->handles, HANDLE_WORKSPACE, workspace)) return 0;
     if (launch && !handle_grant(&p->handles, HANDLE_PROGRAM, HANDLE_EXEC)) return 0;
     return 1;
@@ -123,12 +123,6 @@ int process_current_close(uint64_t token) {
 static void close_process_handles(process_t *p) {
     for (uint32_t i = 0; i < HANDLE_CAPACITY; ++i)
         if (p->handles.entries[i].token) (void)close_handle(p, p->handles.entries[i].token);
-}
-int process_current_adopt(process_t *child) {
-    process_t *parent = current_user();
-    if (!parent || !child || child->state != PROCESS_READY || child->parent_id) return 0;
-    child->parent_id = parent->pid;
-    return 1;
 }
 process_status_t process_wait_child(uint64_t pid, uint64_t *status) {
     process_t *parent = current_user();
@@ -287,14 +281,15 @@ static process_status_t release_process_image(process_t *process) {
 }
 
 static process_status_t spawn_elf_bounded(const void *image, size_t size,
-    uint32_t console_rights, uint32_t input_rights, uint32_t frame_budget,
-    process_t **process_out) {
+    uint32_t console_rights, uint32_t input_rights, uint32_t workspace, int launch,
+    uint64_t parent_id, uint32_t frame_budget, process_t **process_out) {
     if (!process_out) return PROCESS_BAD_ARGUMENT;
     *process_out = 0;
     uint64_t owner = scheduler_current_thread_id();
     if (!owner || (owner >> 32) || !image || !size) return PROCESS_BAD_ARGUMENT;
     if ((console_rights & ~HANDLE_WRITE) ||
-        (input_rights & ~(HANDLE_READ | HANDLE_QUERY))) return PROCESS_AUTHORITY_ERROR;
+        (input_rights & ~(HANDLE_READ | HANDLE_QUERY)) ||
+        (workspace & ~(HANDLE_READ | HANDLE_WRITE))) return PROCESS_AUTHORITY_ERROR;
 
     user_elf_plan_t plan;
     if (user_elf_validate(image, size, &plan) != USER_ELF_OK)
@@ -376,6 +371,8 @@ static process_status_t spawn_elf_bounded(const void *image, size_t size,
         status = PROCESS_AUTHORITY_ERROR;
         goto fail;
     }
+    if (!grant_session(process, workspace, launch)) { status = PROCESS_AUTHORITY_ERROR; goto fail; }
+    process->parent_id = parent_id;
     process->user_mode = 1;
     process->user_entry = plan.entry;
     process->user_stack_top = USER_STACK_TOP;
@@ -397,8 +394,20 @@ fail:
 
 process_status_t process_spawn_elf(const void *image, size_t size,
     uint32_t console_rights, uint32_t input_rights, process_t **process_out) {
-    return spawn_elf_bounded(image, size, console_rights, input_rights,
+    return spawn_elf_bounded(image, size, console_rights, input_rights, 0, 0, 0,
                              PROCESS_IMAGE_MAX_PAGES + 1u, process_out);
+}
+
+process_status_t process_spawn_session_elf(const void *image, size_t size,
+    uint32_t console, uint32_t input, uint32_t workspace, int launch, process_t **out) {
+    process_t *parent = current_user();
+    if (parent && (!handle_has_right(&parent->handles, HANDLE_PROGRAM, HANDLE_EXEC) ||
+        (console && !handle_has_right(&parent->handles, HANDLE_CONSOLE, console)) ||
+        (input && !handle_has_right(&parent->handles, HANDLE_INPUT, input)) ||
+        (workspace && !handle_has_right(&parent->handles, HANDLE_WORKSPACE, workspace))))
+        return PROCESS_AUTHORITY_ERROR;
+    return spawn_elf_bounded(image, size, console, input, workspace, launch,
+        parent ? parent->pid : 0, PROCESS_IMAGE_MAX_PAGES + 1u, out);
 }
 
 paging_address_space_t *process_address_space(process_t *process) {
@@ -837,7 +846,7 @@ int process_elf_self_test(void) {
         PROCESS_AUTHORITY_ERROR || a) return 0;
     /* Allocation-budget failure after a code page has already been mapped
      * exercises the real rollback path without exhausting system RAM. */
-    if (spawn_elf_bounded(owned_elf_start, size, 0, 0, 1u, &a) !=
+    if (spawn_elf_bounded(owned_elf_start, size, 0, 0, 0, 0, 0, 1u, &a) !=
         PROCESS_NO_MEMORY || a || pmm_stats().allocated_frames != initial_frames ||
         process_live_count() != 0) return 0;
     serial_write("JOSHOS_ELF_ROLLBACK_OK\n");
