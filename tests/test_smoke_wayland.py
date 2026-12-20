@@ -30,7 +30,10 @@ elif scenario == 'stall':
             f.write('JOSHOS_SESSION_STARTED\nJOSHOS_STAGE wayland-output\n')
 else:
     result = 'FRESH' if mode == 'bios' or scenario == 'wrong-restore' else 'RESTORED'
-    log.write_text('JOSHOS_WAYLAND_TERMINAL_READY\nJOSHOS_HTTPS_READY\nJOSHOS_FIREFOX_'+result+'\n')
+    offline = 'JOSHOS_OFFLINE_APPS_PRIMED' if mode == 'bios' else 'JOSHOS_OFFLINE_APPS_RESTORED'
+    if scenario == 'wrong-offline-restore' and mode == 'uefi':
+        offline = 'JOSHOS_OFFLINE_APPS_PRIMED'
+    log.write_text('JOSHOS_WAYLAND_TERMINAL_READY\nJOSHOS_HTTPS_READY\nJOSHOS_FIREFOX_'+result+'\n'+offline+'\n')
 time.sleep(30)
 '''
 
@@ -87,6 +90,12 @@ class SmokeTests(unittest.TestCase):
     def test_uefi_requires_restored_browser_state(self):
         p, calls = self.run_scenario('wrong-restore')
         self.assertNotEqual(p.returncode, 0)
+        self.assertEqual(len(calls), 2)
+
+    def test_uefi_requires_restored_offline_app_state(self):
+        p, calls = self.run_scenario('wrong-offline-restore')
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn('missing JOSHOS_OFFLINE_APPS_RESTORED on uefi', p.stdout + p.stderr)
         self.assertEqual(len(calls), 2)
 
 
