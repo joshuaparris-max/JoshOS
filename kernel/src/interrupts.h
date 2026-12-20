@@ -51,7 +51,7 @@ int interrupts_are_enabled(void);
 uint64_t interrupts_unhandled_count(void);
 
 __attribute__((noreturn)) void exception_dispatch(exception_frame_t *frame);
-void interrupt_dispatch(uint64_t vector);
+void interrupt_dispatch(uint64_t vector, uint64_t interrupted_cs);
 
 #ifdef JOSHOS_FAULT_TEST_DOUBLE_FAULT
 void interrupts_arm_double_fault_test(void);
