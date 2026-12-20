@@ -17,6 +17,9 @@
 #define JOSH_BOOT_FLAG_CMDLINE     (1u << 4)
 #define JOSH_BOOT_FLAG_LOADER_NAME (1u << 5)
 
+/* ABI 0.1 extension policy: 6–15 optional; 16–31 required. */
+#define JOSH_BOOT_REQUIRED_EXTENSION_MASK 0xffff0000u
+
 #define JOSH_FIRMWARE_LEGACY_BIOS 1u
 #define JOSH_FIRMWARE_UEFI        2u
 

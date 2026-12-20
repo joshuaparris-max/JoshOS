@@ -33,6 +33,7 @@ CONSTANTS = {
     "JOSH_BOOT_ABI_MAJOR": 0, "JOSH_BOOT_ABI_MINOR": 1,
     "JOSH_FIRMWARE_LEGACY_BIOS": 1, "JOSH_FIRMWARE_UEFI": 2,
     "JOSH_BOOT_MAX_MEMORY_ENTRIES": 128,
+    "JOSH_BOOT_REQUIRED_EXTENSION_MASK": 0xffff0000,
     **{"JOSH_BOOT_FLAG_" + name: 1 << i for i, name in enumerate(
         ["MEMORY_MAP", "FRAMEBUFFER", "RSDP", "SMBIOS", "CMDLINE", "LOADER_NAME"])},
     **{"JOSH_MEMORY_" + name: i + 1 for i, name in enumerate(

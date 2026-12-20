@@ -4,10 +4,6 @@
 #include "boot.h"
 #include "josh_boot_protocol.h"
 
-/* ABI 0.1 compatibility policy: bits 0–15 are optional extensions
- * except the baseline mandatory flags; bits 16–31 are required capabilities.
- * No extended required capabilities are implemented by this consumer. */
-#define JOSH_BOOT_REQUIRED_EXTENSION_MASK UINT32_C(0xffff0000)
 #define JOSH_BOOT_PHYSICAL_LIMIT UINT64_C(0x100000000)
 
 
