@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -euo pipefail
+export PYTHONDONTWRITEBYTECODE=1
+exec python3 /usr/local/lib/josh-os/support_export.py "$@"

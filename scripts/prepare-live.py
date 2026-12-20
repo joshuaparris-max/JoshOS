@@ -4,6 +4,8 @@ import os
 from pathlib import Path
 import sys
 
+from boot_menu import configure as configure_boot_menu
+
 profile = Path(sys.argv[1])
 root = profile / 'airootfs'
 scan = root / 'opt/josh-os/parrisscan.py'
@@ -23,17 +25,13 @@ with (profile / 'profiledef.sh').open('a') as out:
             if path.is_file():
                 path.chmod(0o755)
                 print(f'file_permissions["/{path.relative_to(root)}"]="0:0:0755"',file=out)
-for filename, old, new in [('syslinux/archiso_sys.cfg','TIMEOUT 150','TIMEOUT 20'),
-                            ('efiboot/loader/loader.conf','timeout 15','timeout 2')]:
-    path=profile/filename
-    data=path.read_text().replace(old,new)
-    if new not in data:
-        sys.exit(f'Unrecognised boot menu: {filename}')
-    path.write_text(data)
-for path in [profile/'syslinux/archiso_sys-linux.cfg', *sorted((profile/'efiboot/loader/entries').glob('*linux*.conf'))]:
-    data=path.read_text().replace('Arch Linux install medium','Josh OS Live')
-    path.write_text(data.replace('%KERNEL_PARAMS%', '%KERNEL_PARAMS% console=ttyS0,115200 console=tty0'))
+try:
+    configure_boot_menu(profile)
+except ValueError as exc:
+    sys.exit(str(exc))
 for path in ['etc/xdg/labwc/autostart','etc/greetd/config.toml','usr/local/bin/josh-os-session',
-             'usr/lib/systemd/system/josh-proof.service','usr/local/lib/josh-os/desktop-test']:
+             'usr/local/bin/josh-support-export','usr/local/lib/josh-os/desktop-test',
+             'usr/local/lib/josh-os/graphics-fallback','usr/local/lib/josh-os/graphics-policy',
+             'usr/local/lib/josh-os/support_export.py','usr/lib/systemd/system/josh-proof.service']:
     if not (root/path).is_file():
         sys.exit(f'Missing required file {path}')
