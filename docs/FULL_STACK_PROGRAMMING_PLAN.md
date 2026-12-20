@@ -23,7 +23,7 @@ The ambition is to push the Josh-owned boundary downward over time without compr
 
 ## Progress checklist — all 38 phases
 
-**Evidence checkpoint: 20 December 2026.** **5/38 phases fully checked; 106/465 phase subtasks checked.** These are task counts, not percentages of engineering effort. Phase boxes now close only when every listed required subtask is checked; earlier first-milestone successes remain recorded in their nested tasks (including phases 1 and 11). Checked subtasks retain the detailed roadmap's recorded status or cite verified evidence. Unchecked includes partial, not yet implemented, and not yet reconciled; it does not imply that no code exists. Existing original task IDs are preserved; Pn.xx are stable master checklist references, not new duplicate engineering work. Use the linked source roadmaps for detailed requirements and keep this consolidated checklist reconciled with them. Physical validation is separate from QEMU. Phase 37 is optional. Product and integration gates below are separate and are not included in the phase subtask count.
+**Evidence checkpoint: 20 December 2026.** **5/38 phases fully checked; 115/465 phase subtasks checked.** These are task counts, not percentages of engineering effort. Phase boxes now close only when every listed required subtask is checked; earlier first-milestone successes remain recorded in their nested tasks (including phases 1 and 11). Checked subtasks retain the detailed roadmap's recorded status or cite verified evidence. Unchecked includes partial, not yet implemented, and not yet reconciled; it does not imply that no code exists. Existing original task IDs are preserved; Pn.xx are stable master checklist references, not new duplicate engineering work. Use the linked source roadmaps for detailed requirements and keep this consolidated checklist reconciled with them. Physical validation is separate from QEMU. Phase 37 is optional. Product and integration gates below are separate and are not included in the phase subtask count.
 
 ### Contracts and boot
 
@@ -389,23 +389,23 @@ The ambition is to push the Josh-owned boundary downward over time without compr
 
 ### Firmware and physical target
 
-- [ ] **Phase 26 — JoshFirmware in emulation:** coreboot/QEMU payload. In progress — [firmware PR #7](https://github.com/Parris-Tech-Services/JoshBIOS/pull/7); coreboot compilation/whole-chain acceptance not yet confirmed. **Detailed tasks:** [Firmware F1, F15](https://github.com/Parris-Tech-Services/JoshBIOS/blob/main/docs/FIRMWARE_ROADMAP.md).
-  - **Subtasks: 1/15 checked.** Source: [Firmware roadmap](https://github.com/Parris-Tech-Services/JoshBIOS/blob/main/docs/FIRMWARE_ROADMAP.md) F1/F15.
+- [ ] **Phase 26 — JoshFirmware in emulation:** coreboot/QEMU payload. Verified in emulation: pinned coreboot builds and boots SeaBIOS → JoshBootloader → canonical JoshOS kernel with ordered serial markers; [firmware PR #7](https://github.com/Parris-Tech-Services/JoshBIOS/pull/7) merged after both CI lanes passed. Reproducible-build, deterministic-metadata and failure-fixture work remains. **Detailed tasks:** [Firmware F1, F15](https://github.com/Parris-Tech-Services/JoshBIOS/blob/main/docs/FIRMWARE_ROADMAP.md).
+  - **Subtasks: 10/15 checked.** Source: [Firmware roadmap](https://github.com/Parris-Tech-Services/JoshBIOS/blob/main/docs/FIRMWARE_ROADMAP.md) F1/F15.
   - [ ] **P26.01** — **TASK-00876** establish reproducible firmware build container/toolchain.
-  - [ ] **P26.02** — **TASK-00877** boot a JoshFirmware/JoshBIOS payload under a supported virtual firmware environment.
-  - [ ] **P26.03** — **TASK-00878** serial console from earliest practical stage.
+  - [x] **P26.02** — **TASK-00877** boot a JoshFirmware/JoshBIOS payload under a supported virtual firmware environment. — [coreboot QEMU CI](https://github.com/Parris-Tech-Services/JoshBIOS/actions/runs/50586562016)
+  - [x] **P26.03** — **TASK-00878** serial console from earliest practical stage. — [coreboot QEMU evidence](https://github.com/Parris-Tech-Services/JoshBIOS/actions/runs/50586562016/artifacts/17349883454)
   - [ ] **P26.04** — **TASK-00879** deterministic build metadata.
-  - [ ] **P26.05** — **TASK-00880** CI launches firmware → JoshBootloader → test payload.
-  - [ ] **P26.06** — **TASK-00881** record firmware stage timings.
+  - [x] **P26.05** — **TASK-00880** CI launches firmware → JoshBootloader → test payload. — [coreboot QEMU CI](https://github.com/Parris-Tech-Services/JoshBIOS/actions/runs/50586562016)
+  - [x] **P26.06** — **TASK-00881** record firmware stage timings. — [firmware-timings.json](https://github.com/Parris-Tech-Services/JoshBIOS/actions/runs/50586562016/artifacts/17349883454)
   - [ ] **P26.07** — reproducible build.
   - [ ] **P26.08** — image size/layout constraints.
-  - [ ] **P26.09** — firmware boots in QEMU.
-  - [ ] **P26.10** — serial milestones appear.
-  - [ ] **P26.11** — bootloader is found.
-  - [ ] **P26.12** — kernel hand-off occurs.
+  - [x] **P26.09** — firmware boots in QEMU. — [coreboot QEMU CI](https://github.com/Parris-Tech-Services/JoshBIOS/actions/runs/50586562016)
+  - [x] **P26.10** — serial milestones appear. — [ordered markers](https://github.com/Parris-Tech-Services/JoshBIOS/actions/runs/50586562016/artifacts/17349883454)
+  - [x] **P26.11** — bootloader is found. — [JOSHBOOT_PARTITION_OK/FAT32_OK](https://github.com/Parris-Tech-Services/JoshBIOS/actions/runs/50586562016/artifacts/17349883454)
+  - [x] **P26.12** — kernel hand-off occurs. — [JOSHOS_BOOT_OK](https://github.com/Parris-Tech-Services/JoshBIOS/actions/runs/50586562016/artifacts/17349883454)
   - [ ] **P26.13** — failure/recovery fixtures behave as expected.
   - [x] **P26.14** — Configure parallel CI lanes for bootloader and coreboot and run the legacy/UEFI acceptance job — [bootloader CI](https://github.com/Parris-Tech-Services/JoshBIOS/actions/runs/50580925785)
-  - [ ] **P26.15** — Verify pinned coreboot firmware build, ordered boot chain, ROM checksum and artifact evidence; merge firmware PR only after both lanes pass.
+  - [x] **P26.15** — Verify pinned coreboot firmware build, ordered boot chain, ROM checksum and artifact evidence; merge firmware PR only after both lanes pass. — [both CI lanes passed and PR #7 merged](https://github.com/Parris-Tech-Services/JoshBIOS/pull/7)
 - [ ] **Phase 27 — CPU reset / early firmware:** Earliest serial marker possible. Ordered timing tooling exists; reset-to-loader trace still requires successful firmware integration. **Detailed tasks:** [Firmware F1, F3](https://github.com/Parris-Tech-Services/JoshBIOS/blob/main/docs/FIRMWARE_ROADMAP.md).
   - **Subtasks: 0/16 checked.** Source: [Firmware roadmap](https://github.com/Parris-Tech-Services/JoshBIOS/blob/main/docs/FIRMWARE_ROADMAP.md) F3/F14.
   - [ ] **P27.01** — **TASK-00882** reset-vector path understood.
