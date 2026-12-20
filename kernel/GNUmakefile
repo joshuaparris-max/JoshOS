@@ -110,6 +110,20 @@ obj/build_identity.h: FORCE
 
 obj/src/main.o obj/src/userspace.o: obj/build_identity.h
 
+USER_APPS := $(addprefix obj-user/,$(addsuffix .elf,init shell hello fail))
+obj/src/native_apps.o: $(USER_APPS)
+obj-user/%.elf: userspace/apps.c userspace/start.S userspace/link.ld src/native_abi.h
+	mkdir -p $(dir $@)
+	$(CC) -target x86_64-unknown-none-elf -std=gnu11 -O2 -Wall -Wextra -Werror \
+	  -Wno-unused-function -ffreestanding -fno-builtin -fno-stack-protector \
+	  -fno-pic -fno-unwind-tables -fno-asynchronous-unwind-tables \
+	  -mno-red-zone -mgeneral-regs-only -mcmodel=large \
+	  -nostdinc -I src -isystem freestanding-c-hdrs/include \
+	  -DAPP_$(shell printf '%s' '$*' | tr '[:lower:]' '[:upper:]') \
+	  -nostdlib -static -fuse-ld=lld -Wl,-T,userspace/link.ld \
+	  -Wl,--build-id=none -Wl,-z,max-page-size=0x1000 \
+	  userspace/start.S userspace/apps.c -o $@
+
 bin/$(OUTPUT): $(OBJ) linker-scripts/x86_64.lds
 	mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) $(LDFLAGS) $(OBJ) -o $@
@@ -245,7 +259,7 @@ host-tests: $(HOST_TESTS)
 	$(HOST_TEST_PFS)
 
 clean:
-	rm -rf bin obj obj-host
+	rm -rf bin obj obj-host obj-user
 
 distclean: clean
 	rm -rf .deps-obtained freestanding-c-hdrs limine-protocol
