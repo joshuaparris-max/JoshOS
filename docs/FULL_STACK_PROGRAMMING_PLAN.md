@@ -269,11 +269,11 @@ The ambition is to push the Josh-owned boundary downward over time without compr
 
 ### Devices, installation and security
 
-- [ ] **Phase 18 — Networking:** NIC → Ethernet → ARP → IPv4 → DHCP → DNS → TCP. Protocol codecs and loopback groundwork exist; native NIC, DHCP, DNS and TCP end-to-end tests remain. **Detailed tasks:** [Kernel K14](KERNEL_ROADMAP.md).
-  - **Subtasks: 10/21 checked.** Source: [Kernel roadmap](KERNEL_ROADMAP.md) K14.
+- [ ] **Phase 18 — Networking:** NIC → Ethernet → ARP → IPv4 → DHCP → DNS → TCP. Protocol codecs, loopback, e1000 bring-up, ARP cache/routing state and live ICMP exist; DHCP, DNS and TCP end-to-end tests remain. The QEMU e1000 path is verified live by [network smoke CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50598890173). **Detailed tasks:** [Kernel K14](KERNEL_ROADMAP.md).
+  - **Subtasks: 14/21 checked.** Source: [Kernel roadmap](KERNEL_ROADMAP.md) K14.
   - [x] **P18.01** — network device abstraction.
   - [x] **P18.02** — loopback device + live kernel self-test.
-  - [ ] **P18.03** — **UN-20261024-152-0288** first QEMU NIC driver.
+  - [x] **P18.03** — **UN-20261024-152-0288** first QEMU NIC driver.
   - [x] **P18.04** — Ethernet frame encode/decode primitives.
   - [x] **P18.05** — ARP packet encode/decode primitives.
   - [x] **P18.06** — IPv4 packet encode/decode + header checksum primitives.
@@ -282,9 +282,9 @@ The ambition is to push the Josh-owned boundary downward over time without compr
   - [x] **P18.09** — DHCP OFFER/ACK reply parser.
   - [x] **P18.10** — DNS A-query builder + A-response parser.
   - [x] **P18.11** — TCP segment parser + IPv4 checksum primitive.
-  - [ ] **P18.12** — **UN-20261024-152-0297** ARP cache and neighbour state.
-  - [ ] **P18.13** — **UN-20261024-152-0298** IPv4 interface/routing state.
-  - [ ] **P18.14** — **UN-20261024-152-0299** live ICMP over a NIC.
+  - [x] **P18.12** — **UN-20261024-152-0297** ARP cache and neighbour state.
+  - [x] **P18.13** — **UN-20261024-152-0298** IPv4 interface/routing state.
+  - [x] **P18.14** — **UN-20261024-152-0299** live ICMP over a NIC.
   - [ ] **P18.15** — **UN-20261024-152-0300** live UDP endpoints.
   - [ ] **P18.16** — **UN-20261024-152-0301** DHCP client state machine, timers and lease renewal.
   - [ ] **P18.17** — **UN-20261024-152-0302** DNS resolver transport/cache.
