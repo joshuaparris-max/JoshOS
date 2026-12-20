@@ -244,6 +244,10 @@ static __attribute__((noreturn)) void kernel_after_paging(void) {
         serial_write("JOSHOS_ERROR_PROCESS_LIFECYCLE_TEST\n");
         halt_forever();
     }
+    if (!process_elf_self_test()) {
+        serial_write("JOSHOS_ERROR_PROCESS_ELF_TEST\n");
+        halt_forever();
+    }
 
 #ifdef JOSHOS_RING3_TEST
 #ifdef JOSHOS_RING3_INPUT_TEST
