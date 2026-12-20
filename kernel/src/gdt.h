@@ -14,5 +14,6 @@ int gdt_init(void);
 int gdt_init_ap(uint32_t index, uint64_t stack_top, uint64_t fault_top);
 int gdt_guard_exception_stack(void);
 void gdt_set_kernel_stack(uint64_t rsp0);
+uint64_t gdt_get_kernel_stack(void);
 
 #endif

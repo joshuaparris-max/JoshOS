@@ -18,10 +18,19 @@ typedef struct {
     uint64_t id;
     thread_state_t state;
     uint64_t switches;
+    uint64_t address_space_root;
+    uint64_t kernel_stack_base;
+    uint64_t kernel_stack_top;
 } thread_info_t;
 
 void scheduler_init(void);
 int scheduler_create_kernel_thread(thread_entry_t entry, void *argument, uint64_t *thread_id_out);
+int scheduler_create_task_thread(
+    thread_entry_t entry,
+    void *argument,
+    uint64_t address_space_root,
+    uint64_t *thread_id_out
+);
 void scheduler_yield(void);
 uint64_t scheduler_current_thread_id(void);
 uint32_t scheduler_live_thread_count(void);

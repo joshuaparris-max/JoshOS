@@ -1,4 +1,5 @@
 #include "scheduler.h"
+#include "gdt.h"
 #include "paging.h"
 #include "smp.h"
 #include "serial.h"
@@ -16,6 +17,8 @@ typedef struct thread {
     thread_entry_t entry;
     void *argument;
     uint64_t stack_base;
+    uint64_t address_space_root;
+    uint64_t kernel_stack_top;
 } thread_t;
 
 extern void context_switch(uint64_t *old_rsp, uint64_t new_rsp);
@@ -121,6 +124,8 @@ void scheduler_init(void) {
         threads[i].switches = 0;
         threads[i].entry = 0;
         threads[i].argument = 0;
+        threads[i].address_space_root = 0;
+        threads[i].kernel_stack_top = 0;
     }
 
     bootstrap_thread.saved_rsp = 0;
@@ -129,14 +134,31 @@ void scheduler_init(void) {
     bootstrap_thread.switches = 0;
     bootstrap_thread.entry = 0;
     bootstrap_thread.argument = 0;
+    const paging_address_space_t *kernel_space =
+        paging_kernel_address_space();
+    bootstrap_thread.address_space_root =
+        kernel_space ? kernel_space->root_phys : 0;
+    bootstrap_thread.kernel_stack_top = gdt_get_kernel_stack();
 
     current = &bootstrap_thread;
     next_id = SCHEDULER_BOOTSTRAP_ID + 1u;
     scan_cursor = 1; /* slot 0 is the currently running bootstrap thread */
 }
 
-int scheduler_create_kernel_thread(thread_entry_t entry, void *argument, uint64_t *thread_id_out) {
+static int scheduler_create_thread(
+    thread_entry_t entry,
+    void *argument,
+    uint64_t address_space_root,
+    uint64_t *thread_id_out
+) {
     if (!entry) return 0;
+
+    if (address_space_root == 0) {
+        const paging_address_space_t *kernel_space =
+            paging_kernel_address_space();
+        if (!kernel_space) return 0;
+        address_space_root = kernel_space->root_phys;
+    }
 
     for (uint32_t i = 0; i < SCHEDULER_MAX_THREADS; ++i) {
         if (threads[i].state != THREAD_UNUSED && threads[i].state != THREAD_DEAD) continue;
@@ -152,6 +174,8 @@ int scheduler_create_kernel_thread(thread_entry_t entry, void *argument, uint64_
         thread->switches = 0;
         thread->entry = entry;
         thread->argument = argument;
+        thread->address_space_root = address_space_root;
+        thread->kernel_stack_top = thread->stack_base + KERNEL_THREAD_STACK_SIZE;
         thread->saved_rsp = prepare_initial_stack(thread);
 
         if (thread_id_out) *thread_id_out = thread->id;
@@ -159,6 +183,21 @@ int scheduler_create_kernel_thread(thread_entry_t entry, void *argument, uint64_
     }
 
     return 0;
+}
+
+int scheduler_create_kernel_thread(thread_entry_t entry, void *argument, uint64_t *thread_id_out) {
+    return scheduler_create_thread(entry, argument, 0, thread_id_out);
+}
+
+int scheduler_create_task_thread(
+    thread_entry_t entry,
+    void *argument,
+    uint64_t address_space_root,
+    uint64_t *thread_id_out
+) {
+    if (address_space_root == 0) return 0;
+    return scheduler_create_thread(
+        entry, argument, address_space_root, thread_id_out);
 }
 
 void scheduler_yield(void) {
@@ -177,6 +216,12 @@ void scheduler_yield(void) {
         previous->state = THREAD_RUNNING;
         return;
     }
+
+    if (paging_activate_address_space(next->address_space_root) != PAGING_OK) {
+        previous->state = THREAD_RUNNING;
+        return;
+    }
+    gdt_set_kernel_stack(next->kernel_stack_top);
 
     next->state = THREAD_RUNNING;
     next->switches++;
@@ -206,6 +251,9 @@ int scheduler_thread_info(uint64_t thread_id, thread_info_t *info_out) {
     info_out->id = thread->id;
     info_out->state = thread->state;
     info_out->switches = thread->switches;
+    info_out->address_space_root = thread->address_space_root;
+    info_out->kernel_stack_base = thread->stack_base;
+    info_out->kernel_stack_top = thread->kernel_stack_top;
     return 1;
 }
 
@@ -244,6 +292,11 @@ int scheduler_self_test(void) {
         !scheduler_thread_info(b_id, &fairness_b)) return 0;
     if (fairness_a.state == THREAD_DEAD && fairness_b.state == THREAD_DEAD) return 0;
     if (scheduler_current_thread_id() != SCHEDULER_BOOTSTRAP_ID) return 0;
+    if (fairness_a.address_space_root != paging_current_root() ||
+        fairness_b.address_space_root != paging_current_root()) return 0;
+    if (fairness_a.kernel_stack_top == 0 ||
+        fairness_b.kernel_stack_top == 0 ||
+        fairness_a.kernel_stack_top == fairness_b.kernel_stack_top) return 0;
 
     for (uint32_t guard = 0; guard < 32u; ++guard) {
         thread_info_t a_info;
