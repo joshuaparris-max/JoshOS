@@ -1,0 +1,48 @@
+{
+  "blockdevices": [
+    {
+      "name": "sdb",
+      "path": "/dev/sdb",
+      "type": "disk",
+      "size": 34359738368,
+      "start": null,
+      "rm": true,
+      "ro": false,
+      "hotplug": true,
+      "tran": "usb",
+      "pttype": "dos",
+      "fstype": null,
+      "mountpoints": [],
+      "children": [
+        {
+          "name": "sdb1",
+          "path": "/dev/sdb1",
+          "type": "part",
+          "size": 32212254720,
+          "start": 2048,
+          "pttype": null,
+          "fstype": "vfat",
+          "mountpoints": [],
+          "label": "JOSH_OS",
+          "parttypename": "Microsoft basic data",
+          "children": []
+        }
+      ]
+    },
+    {
+      "name": "vda",
+      "path": "/dev/vda",
+      "type": "disk",
+      "size": 137438953472,
+      "start": null,
+      "rm": false,
+      "ro": false,
+      "hotplug": false,
+      "tran": "nvme",
+      "pttype": null,
+      "fstype": null,
+      "mountpoints": [],
+      "children": []
+    }
+  ]
+}
