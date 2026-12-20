@@ -3,7 +3,7 @@ systemctl --user start pipewire.service pipewire-pulse.service wireplumber.servi
 /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 &
 mako &
 nm-applet --indicator &
-josh-theme &
+systemd-cat -t josh-theme josh-theme &
 if grep -qx JoshOS-Acceptance /sys/class/dmi/id/product_name; then
-  /usr/local/lib/josh-os/desktop-test 2>&1 | systemd-cat -t josh-proof &
+  systemd-cat -t josh-proof /usr/local/lib/josh-os/desktop-test &
 fi
