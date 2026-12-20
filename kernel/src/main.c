@@ -23,6 +23,7 @@
 #include "scheduler.h"
 #include "shell.h"
 #include "smp.h"
+#include "storage_runtime.h"
 
 static boot_context_t boot_context;
 static cpu_features_t cpu_features;
@@ -168,6 +169,12 @@ static __attribute__((noreturn)) void kernel_after_paging(void) {
         halt_forever();
     }
     serial_write("JOSHOS_NET_LOOPBACK_OK\n");
+
+    if (!storage_runtime_init(&boot_context)) {
+        serial_write("JOSHOS_ERROR_STORAGE_RUNTIME\n");
+        halt_forever();
+    }
+    serial_write("JOSHOS_STORAGE_RUNTIME_OK\n");
 
     uint32_t net_device_id = 0;
     e1000_status_t e1000_status = e1000_init(&net_device_id);

@@ -42,6 +42,9 @@ jobs:
       - name: Boot smoke test
         run: make smoke
 
+      - name: AHCI storage smoke test
+        run: make storage-smoke
+
       - name: Keyboard IRQ smoke test
         run: make keyboard-smoke
 
