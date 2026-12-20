@@ -14,9 +14,12 @@ assert len(logs) == 2
 mode = 'uefi' if any('if=pflash' in a for a in args) else 'bios'
 home = next(a.split(',')[0][5:] for a in args if a.startswith('file=') and 'if=virtio' in a)
 with open('vm-invocations', 'a') as f:
-    f.write(mode + ' ' + home + '\n')
+    f.write(mode + ' ' + home + ' ' + args[args.index('-accel')+1] + '\n')
 scenario = os.environ['MOCK_SCENARIO']
 log = pathlib.Path(logs[1])
+if scenario == 'kvm-denied' and mode == 'uefi' and args[args.index('-accel')+1] == 'kvm':
+    print('Could not access KVM kernel module: Permission denied', file=sys.stderr)
+    sys.exit(1)
 if scenario == 'failure':
     log.write_text('JOSHOS_FAIL stage=wayland-output status=1\n')
 elif scenario == 'stall':
@@ -48,7 +51,8 @@ class SmokeTests(unittest.TestCase):
                 p.chmod(0o755)
             (root / 'test.iso').touch()
             env = dict(os.environ, PATH=f'{mock}:{os.environ["PATH"]}',
-                       MOCK_SCENARIO=scenario, JOSH_BOOT_STARTUP_TIMEOUT='3',
+                       MOCK_SCENARIO=scenario, JOSH_BOOT_ACCEL='kvm' if scenario == 'kvm-denied' else 'tcg',
+                       JOSH_BOOT_STARTUP_TIMEOUT='3',
                        JOSH_BOOT_STAGE_TIMEOUT='2', JOSH_BOOT_MAX_TIMEOUT='5')
             p = subprocess.run(['bash', str(SMOKE), 'test.iso'], cwd=root,
                                env=env, capture_output=True, text=True, timeout=20)
@@ -59,6 +63,14 @@ class SmokeTests(unittest.TestCase):
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         self.assertEqual([c.split()[0] for c in calls], ['bios', 'uefi'])
         self.assertEqual(calls[0].split()[1], calls[1].split()[1])
+
+    def test_uefi_kvm_permission_failure_retries_same_disk(self):
+        p, calls = self.run_scenario('kvm-denied')
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertEqual([(c.split()[0], c.split()[2]) for c in calls],
+                         [('bios', 'kvm'), ('uefi', 'kvm'), ('uefi', 'tcg')])
+        self.assertEqual(len({c.split()[1] for c in calls}), 1)
+        self.assertIn('KVM initialization failed; retrying with TCG', p.stdout)
 
     def test_guest_failure_never_passes(self):
         p, calls = self.run_scenario('failure')

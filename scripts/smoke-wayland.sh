@@ -26,7 +26,8 @@ accel=(-accel tcg -cpu max)
 cpus=2
 startup_timeout=240
 stage_timeout=180
-if [[ -r /dev/kvm && -w /dev/kvm ]]; then
+case "${JOSH_BOOT_ACCEL:-auto}" in auto|kvm|tcg) ;; *) echo 'Invalid boot accelerator' >&2; exit 2;; esac
+if [[ "${JOSH_BOOT_ACCEL:-auto}" == kvm || ( "${JOSH_BOOT_ACCEL:-auto}" == auto && -r /dev/kvm && -w /dev/kvm ) ]]; then
   accel=(-accel kvm -cpu host)
   cpus=4
   startup_timeout=120
@@ -50,6 +51,7 @@ for mode in bios uefi; do
   fi
   log="out/boot-$mode.log"
   console="out/console-$mode.log"
+  while :; do
   : >"$log"; : >"$console"
   qemu-system-x86_64 -machine q35 "${accel[@]}" "${firmware[@]}" -smp "$cpus" -m 4096 \
     -smbios type=1,manufacturer=QEMU,product=JoshOS-Acceptance \
@@ -92,6 +94,22 @@ for mode in bios uefi; do
     sleep 1
   done
   stop
+  # KVM permission can disappear between the BIOS and UEFI launches on
+  # hosted runners. Retry only a proven host accelerator-init failure,
+  # before any guest serial evidence. Never retry a guest boot failure.
+  if [[ "$reason" == vm-exited && "${accel[1]}" == kvm && ! -s "$log" && ! -s "$console" ]] &&
+     grep -Eiq '(Could not access KVM kernel module|failed to initialize kvm|KVM acceleration not available)' "out/qemu-$mode.log"; then
+    cp "out/qemu-$mode.log" "out/qemu-$mode-kvm.log"
+    echo "$mode: KVM initialization failed; retrying with TCG on the same persistent disk"
+    accel=(-accel tcg -cpu max)
+    cpus=2
+    startup_timeout="${JOSH_BOOT_STARTUP_TIMEOUT:-240}"
+    stage_timeout="${JOSH_BOOT_STAGE_TIMEOUT:-180}"
+    if [[ "$mode" == uefi ]]; then cp /usr/share/OVMF/OVMF_VARS_4M.fd "$tmp/vars"; fi
+    continue
+  fi
+  break
+  done
   printf '%s: %s in %ss\n' "$mode" "$reason" "$((SECONDS-start))"
   printf '%s_seconds=%s\n%s_result=%s\n' "$mode" "$((SECONDS-start))" "$mode" "$reason" >> out/boot-performance.env
   tail -c 8000 "$log"
