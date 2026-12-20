@@ -23,7 +23,7 @@ The ambition is to push the Josh-owned boundary downward over time without compr
 
 ## Progress checklist — all 38 phases
 
-**Evidence checkpoint: 20 December 2026.** **4/38 phases fully checked; 104/465 phase subtasks checked.** These are task counts, not percentages of engineering effort. Phase boxes now close only when every listed required subtask is checked; earlier first-milestone successes remain recorded in their nested tasks (including phases 1 and 11). Checked subtasks retain the detailed roadmap's recorded status or cite verified evidence. Unchecked includes partial, not yet implemented, and not yet reconciled; it does not imply that no code exists. Existing original task IDs are preserved; Pn.xx are stable master checklist references, not new duplicate engineering work. Use the linked source roadmaps for detailed requirements and keep this consolidated checklist reconciled with them. Physical validation is separate from QEMU. Phase 37 is optional. Product and integration gates below are separate and are not included in the phase subtask count.
+**Evidence checkpoint: 20 December 2026.** **5/38 phases fully checked; 106/465 phase subtasks checked.** These are task counts, not percentages of engineering effort. Phase boxes now close only when every listed required subtask is checked; earlier first-milestone successes remain recorded in their nested tasks (including phases 1 and 11). Checked subtasks retain the detailed roadmap's recorded status or cite verified evidence. Unchecked includes partial, not yet implemented, and not yet reconciled; it does not imply that no code exists. Existing original task IDs are preserved; Pn.xx are stable master checklist references, not new duplicate engineering work. Use the linked source roadmaps for detailed requirements and keep this consolidated checklist reconciled with them. Physical validation is separate from QEMU. Phase 37 is optional. Product and integration gates below are separate and are not included in the phase subtask count.
 
 ### Contracts and boot
 
@@ -44,8 +44,8 @@ The ambition is to push the Josh-owned boundary downward over time without compr
   - [x] **P0.13** — Define failure codes, diagnostic destinations and recovery responsibility for each boundary (firmware, loader, kernel, init, desktop); preserve serial evidence. — Failure and recovery owners documented in [contract](BOOT_ABI.md); negative configuration, rollback and BIOS/UEFI recovery passed in [producer CI](https://github.com/Parris-Tech-Services/JoshBIOS/actions/runs/50584211869). Native init/desktop policy is specified, not claimed shipped.
   - [x] **P0.14** — Run shared ABI conformance fixtures against both producers and consumers, including invalid structures, missing required fields, optional extensions and version mismatches. — Shared malformed/compatibility fixtures compiled against both real headers; real producers validated through VM output and negative/recovery tests. [Consumer CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50584278666), [producer CI](https://github.com/Parris-Tech-Services/JoshBIOS/actions/runs/50584211869).
   - [x] **P0.15** — Verify the same pinned kernel through Limine BIOS/UEFI and JoshBootloader BIOS/UEFI, with matching contract evidence; record a reproducible compatibility matrix and formally approve the experimental v0 freeze. Keep physical parity as a separate gate. — Experimental ABI 0.1 freeze accepted for supported QEMU paths: four successful boots, byte-identical kernel extracted from all three media, exact source/firmware provenance. [Matrix](https://github.com/joshuaparris-max/JoshOS/actions/runs/50584278666), [artifact](https://github.com/joshuaparris-max/JoshOS/actions/runs/50584278666/artifacts/17348692720). Physical parity remains separate.
-- [ ] **Phase 1 — JoshBootloader → real Josh kernel:** FAT32 + ELF64 + x86-64 long mode. Verified in QEMU without Limine; [legacy and UEFI recovery CI](https://github.com/Parris-Tech-Services/JoshBIOS/actions/runs/50580925785). Physical boot remains a separate gate. **Detailed tasks:** [Bootloader B1–B5, B15](https://github.com/Parris-Tech-Services/JoshBIOS/blob/main/docs/BOOTLOADER_ROADMAP.md). **First milestone verified; remaining phase-level tasks are tracked below.**
-  - **Subtasks: 24/26 checked.** Source: [Bootloader roadmap](https://github.com/Parris-Tech-Services/JoshBIOS/blob/main/docs/BOOTLOADER_ROADMAP.md) B1–B5, B15.
+- [x] **Phase 1 — JoshBootloader → real Josh kernel:** FAT32 + ELF64 + x86-64 long mode. Verified complete for the supported QEMU legacy BIOS path, including static ELF rejection and recovery; [full CI](https://github.com/Parris-Tech-Services/JoshBIOS/actions/runs/50585613987), [boot evidence](https://github.com/Parris-Tech-Services/JoshBIOS/actions/runs/50585613987/artifacts/17349513262). Physical boot remains a separate gate. **Detailed tasks:** [Bootloader B1–B5, B15](https://github.com/Parris-Tech-Services/JoshBIOS/blob/main/docs/BOOTLOADER_ROADMAP.md).
+  - **Subtasks: 26/26 checked.** Source: [Bootloader roadmap](https://github.com/Parris-Tech-Services/JoshBIOS/blob/main/docs/BOOTLOADER_ROADMAP.md) B1–B5, B15.
   - [x] **P1.01** — block-read abstraction.
   - [x] **P1.02** — BIOS disk path isolated behind an INT 13h EDD adapter.
   - [x] **P1.03** — MBR/GPT partition discovery (GPT host-tested; MBR used by the integration image).
@@ -61,17 +61,17 @@ The ambition is to push the Josh-owned boundary downward over time without compr
   - [x] **P1.13** — honour alignment.
   - [x] **P1.14** — track loaded physical/virtual ranges.
   - [x] **P1.15** — expose entry point.
-  - [ ] **P1.16** — **UN-20261024-025-0093** reject unsupported relocation models explicitly.
+  - [x] **P1.16** — **UN-20261024-025-0093** reject unsupported relocation models explicitly. — Explicitly reject ET_DYN, ET_REL, PT_DYNAMIC, PT_INTERP and allocated REL/RELA/RELR in shared parser; host and actual VM rejection fixtures passed. [Merged PR #9](https://github.com/Parris-Tech-Services/JoshBIOS/pull/9).
   - [x] **P1.17** — verify long-mode CPU support.
   - [x] **P1.18** — build required page tables.
   - [x] **P1.19** — enable PAE/long mode/paging in correct sequence.
   - [x] **P1.20** — install temporary GDT.
   - [x] **P1.21** — establish known stack.
   - [x] **P1.22** — establish known register contract.
-  - [x] **P1.23** — **UN-20261024-025-0107** jump to canonical kernel entry. — [bootloader CI](https://github.com/Parris-Tech-Services/JoshBIOS/actions/runs/50580925785)
-  - [x] **P1.24** — Legacy BIOS E820/VBE platform handoff and filesystem-based kernel discovery verified — [bootloader CI](https://github.com/Parris-Tech-Services/JoshBIOS/actions/runs/50580925785)
-  - [x] **P1.25** — Boot canonical kernel without Limine in QEMU — [bootloader CI](https://github.com/Parris-Tech-Services/JoshBIOS/actions/runs/50580925785)
-  - [ ] **P1.26** — Add explicit negative fixtures for unsupported relocation models and repeat the complete legacy integration matrix; retain Limine reference. See Phase 24 for UEFI parity and Phase 0 for ABI freeze.
+  - [x] **P1.23** — **UN-20261024-025-0107** jump to canonical kernel entry. — [bootloader CI](https://github.com/Parris-Tech-Services/JoshBIOS/actions/runs/50585613987)
+  - [x] **P1.24** — Legacy BIOS E820/VBE platform handoff and filesystem-based kernel discovery verified — [bootloader CI](https://github.com/Parris-Tech-Services/JoshBIOS/actions/runs/50585613987)
+  - [x] **P1.25** — Boot canonical kernel without Limine in QEMU — [bootloader CI](https://github.com/Parris-Tech-Services/JoshBIOS/actions/runs/50585613987)
+  - [x] **P1.26** — Add explicit negative fixtures for unsupported relocation models and repeat the complete legacy integration matrix; retain Limine reference. See Phase 24 for UEFI parity and Phase 0 for ABI freeze. — 14/14 additional legacy cases passed, with 128/256/512 MiB RAM, 1024×768 and 640×480 VBE, missing/corrupt/unsupported/staging-overlap candidate rejection, valid fallback and no handoff on exhausted candidates. Existing rollback, recovery, malformed config, UEFI and byte-identical Limine reference plus local 32-bit regression passed. [CI](https://github.com/Parris-Tech-Services/JoshBIOS/actions/runs/50585613987), [verified raw logs and hashes](https://github.com/Parris-Tech-Services/JoshBIOS/actions/runs/50585613987/artifacts/17349513262). Merged tree verified identical to tested candidate.
 
 ### Native kernel
 
