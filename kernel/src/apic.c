@@ -274,7 +274,7 @@ void apic_eoi(void) {
 }
 
 uint32_t apic_local_id(void) {
-    return initialised ? lapic_id : UINT32_MAX;
+    return initialised && lapic_base ? lapic_read(LAPIC_ID) >> 24 : UINT32_MAX;
 }
 
 apic_summary_t apic_summary(void) {
@@ -284,6 +284,38 @@ apic_summary_t apic_summary(void) {
         .ioapic_count = ioapic_count
     };
     return summary;
+}
+
+apic_status_t apic_init_current_cpu(void) {
+    if (!initialised || !lapic_base) return APIC_UNAVAILABLE;
+    uint64_t msr = cpu_read_msr(IA32_APIC_BASE_MSR);
+    if (msr & APIC_BASE_X2APIC) return APIC_UNSUPPORTED_MODE;
+    cpu_write_msr(IA32_APIC_BASE_MSR,
+        (msr & ~APIC_BASE_ADDRESS_MASK) | lapic_physical | APIC_BASE_ENABLE);
+    lapic_write(LAPIC_TPR, 0);
+    lapic_write(LAPIC_LVT_TIMER, LAPIC_LVT_MASKED);
+    lapic_write(LAPIC_LVT_LINT0, LAPIC_LVT_MASKED);
+    lapic_write(LAPIC_LVT_LINT1, LAPIC_LVT_MASKED);
+    lapic_write(LAPIC_LVT_ERROR, LAPIC_LVT_MASKED);
+    lapic_write(LAPIC_SVR, LAPIC_SVR_ENABLE | 0xffu);
+    return APIC_OK;
+}
+
+apic_status_t apic_send_boot_ipi(uint32_t destination, uint32_t command) {
+    if (!initialised || destination > 255u ||
+        (command != 0xc500u && command != 0x8500u &&
+        ((command & 0xffffff00u) != 0x600u || !(command & 0xffu))))
+        return APIC_BAD_ARGUMENT;
+    uint64_t flags = spin_lock_irqsave(&lapic_lock);
+    if (!wait_icr_idle()) {
+        spin_unlock_irqrestore(&lapic_lock, flags);
+        return APIC_DELIVERY_TIMEOUT;
+    }
+    lapic_write(LAPIC_ICR_HIGH, destination << 24);
+    lapic_write(LAPIC_ICR_LOW, command);
+    int complete = wait_icr_idle();
+    spin_unlock_irqrestore(&lapic_lock, flags);
+    return complete ? APIC_OK : APIC_DELIVERY_TIMEOUT;
 }
 
 apic_status_t apic_send_ipi(

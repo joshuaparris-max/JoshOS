@@ -1,11 +1,12 @@
 #include "scheduler.h"
 #include "paging.h"
+#include "smp.h"
 #include "serial.h"
 #include <stddef.h>
 #include <stdint.h>
 
 #define KERNEL_THREAD_STACK_SIZE 16384u
-#define SCHEDULER_BOOTSTRAP_ID UINT64_C(1)
+
 
 typedef struct thread {
     uint64_t saved_rsp;
@@ -19,11 +20,28 @@ typedef struct thread {
 
 extern void context_switch(uint64_t *old_rsp, uint64_t new_rsp);
 
-static thread_t threads[SCHEDULER_MAX_THREADS];
-static thread_t bootstrap_thread;
-static thread_t *current;
-static uint64_t next_id = SCHEDULER_BOOTSTRAP_ID + 1u;
-static uint32_t scan_cursor;
+typedef struct {
+    thread_t pool[SCHEDULER_MAX_THREADS];
+    thread_t bootstrap;
+    thread_t *running;
+    uint64_t id_counter;
+    uint32_t cursor;
+} scheduler_cpu_t;
+static scheduler_cpu_t schedulers[SMP_MAX_CPUS + 1u];
+static scheduler_cpu_t *scheduler_local(void) {
+    const smp_cpu_info_t *cpu = smp_current_cpu();
+    if (!cpu || __atomic_load_n(&cpu->state, __ATOMIC_RELAXED) == SMP_CPU_BSP_ONLINE) return &schedulers[0];
+    return &schedulers[cpu->logical_index + 1u];
+}
+static uint64_t scheduler_bootstrap_id(void) {
+    return ((uint64_t)(scheduler_local() - schedulers) << 32) | 1u;
+}
+#define SCHEDULER_BOOTSTRAP_ID (scheduler_bootstrap_id())
+#define threads (scheduler_local()->pool)
+#define bootstrap_thread (scheduler_local()->bootstrap)
+#define current (scheduler_local()->running)
+#define next_id (scheduler_local()->id_counter)
+#define scan_cursor (scheduler_local()->cursor)
 
 static __attribute__((noreturn)) void thread_trampoline(void) {
     thread_t *thread = current;
@@ -94,6 +112,7 @@ static thread_t *next_runnable(void) {
     return 0;
 }
 
+/* Only the owning CPU mutates its pool. IRQ handlers do not schedule. */
 void scheduler_init(void) {
     for (uint32_t i = 0; i < SCHEDULER_MAX_THREADS; ++i) {
         threads[i].state = THREAD_UNUSED;

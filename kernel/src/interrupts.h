@@ -37,6 +37,7 @@ typedef struct {
 typedef void (*interrupt_handler_t)(uint8_t vector, void *context);
 
 void interrupts_init(void);
+void interrupts_load_current_cpu(void);
 int interrupts_register_handler(
     uint8_t vector,
     interrupt_handler_t handler,

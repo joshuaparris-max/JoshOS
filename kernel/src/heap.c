@@ -1,5 +1,27 @@
 #include "heap.h"
 #include <stdint.h>
+#include "spinlock.h"
+
+/* Host fixtures run unprivileged; kernel callers also mask local interrupts.
+ * Lock order: heap -> PMM, never reverse. Initialization is boot-only. */
+static spinlock_t allocator_lock = SPINLOCK_INIT;
+static uint64_t allocator_acquire(void) {
+#if __STDC_HOSTED__
+    spin_lock(&allocator_lock);
+    return 0;
+#else
+    return spin_lock_irqsave(&allocator_lock);
+#endif
+}
+static void allocator_release(uint64_t flags) {
+#if __STDC_HOSTED__
+    (void)flags;
+    spin_unlock(&allocator_lock);
+#else
+    spin_unlock_irqrestore(&allocator_lock, flags);
+#endif
+}
+
 
 #define HEAP_ALIGNMENT ((size_t)16)
 #define HEAP_CANARY_BYTES ((size_t)8)
@@ -208,7 +230,7 @@ heap_status_t heap_init(heap_grow_fn grow, void *context) {
     return HEAP_OK;
 }
 
-void *kmalloc(size_t size) {
+static void *kmalloc_unlocked(size_t size) {
     if (!initialised || size == 0) {
         allocation_failures++;
         return 0;
@@ -253,6 +275,12 @@ void *kmalloc(size_t size) {
     return result;
 }
 
+void *kmalloc(size_t size) {
+    uint64_t flags = allocator_acquire();
+    void *result = kmalloc_unlocked(size);
+    allocator_release(flags);
+    return result;
+}
 void *kzalloc(size_t size) {
     unsigned char *memory = (unsigned char *)kmalloc(size);
     if (!memory) return 0;
@@ -260,7 +288,7 @@ void *kzalloc(size_t size) {
     return memory;
 }
 
-heap_status_t kfree(void *pointer) {
+static heap_status_t kfree_unlocked(void *pointer) {
     if (!initialised) return HEAP_NOT_INITIALISED;
     if (!pointer) return HEAP_OK;
 
@@ -299,7 +327,15 @@ heap_status_t kfree(void *pointer) {
     return HEAP_OK;
 }
 
-heap_stats_t heap_stats(void) {
+
+heap_status_t kfree(void *pointer) {
+    uint64_t flags = allocator_acquire();
+    heap_status_t result = kfree_unlocked(pointer);
+    allocator_release(flags);
+    return result;
+}
+
+static heap_stats_t stats_unlocked(void) {
     heap_stats_t stats = {
         .total_region_bytes = total_region_bytes,
         .allocated_payload_bytes = allocated_payload_bytes,
@@ -313,6 +349,14 @@ heap_stats_t heap_stats(void) {
         if (block->is_free) stats.free_payload_bytes += block->capacity;
     }
     return stats;
+}
+
+
+heap_stats_t heap_stats(void) {
+    uint64_t flags = allocator_acquire();
+    heap_stats_t result = stats_unlocked();
+    allocator_release(flags);
+    return result;
 }
 
 int heap_self_test(void) {

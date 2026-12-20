@@ -168,7 +168,7 @@ int interrupts_register_handler(
 }
 
 uint64_t interrupts_unhandled_count(void) {
-    return unhandled_count;
+    return __atomic_load_n(&unhandled_count, __ATOMIC_RELAXED);
 }
 
 void interrupt_dispatch(uint64_t vector) {
@@ -178,7 +178,7 @@ void interrupt_dispatch(uint64_t vector) {
     if (handler) {
         handler((uint8_t)vector, handler_contexts[vector]);
     } else if (vector != 255) {
-        unhandled_count++;
+        __atomic_add_fetch(&unhandled_count, 1u, __ATOMIC_RELAXED);
     }
 
     if (vector >= 32 && vector < 255) {
@@ -204,6 +204,9 @@ void interrupts_init(void) {
     idt_set_gate(0x80u, (uintptr_t)syscall_entry, selector, 0);
     idt[0x80u].type_attr = IDT_GATE_USER_INTERRUPT;
 
+    interrupts_load_current_cpu();
+}
+void interrupts_load_current_cpu(void) {
     idtr_t idtr = {
         .limit = (uint16_t)(sizeof(idt) - 1),
         .base = (uint64_t)(uintptr_t)idt

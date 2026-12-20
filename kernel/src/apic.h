@@ -42,6 +42,8 @@ apic_status_t apic_route_isa_irq(
 );
 apic_status_t apic_set_isa_irq_mask(uint8_t irq, int masked);
 void apic_eoi(void);
+apic_status_t apic_init_current_cpu(void);
+apic_status_t apic_send_boot_ipi(uint32_t destination, uint32_t command);
 uint32_t apic_local_id(void);
 apic_summary_t apic_summary(void);
 apic_status_t apic_send_ipi(uint32_t destination_apic_id, uint8_t vector);

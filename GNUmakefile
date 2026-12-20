@@ -60,7 +60,7 @@ run: $(IMAGE).iso
 
 smoke: $(IMAGE).iso
 	rm -f boot.log
-	-timeout 10s qemu-system-x86_64 -M q35 -smp 2 -m 256M -cdrom $(IMAGE).iso -nic user,model=e1000 -display none -serial stdio -no-reboot > boot.log 2>&1
+	-timeout 10s qemu-system-x86_64 -M q35 -smp 4 -m 256M -cdrom $(IMAGE).iso -nic user,model=e1000 -display none -serial stdio -no-reboot > boot.log 2>&1
 	grep -q JOSHOS_CPU_FEATURES_OK boot.log
 	grep -q JOSHOS_NX_OK boot.log
 	grep -q JOSHOS_GDT_TSS_OK boot.log
@@ -89,6 +89,11 @@ smoke: $(IMAGE).iso
 	grep -q JOSHOS_KEYBOARD_IRQ_CONFIG_OK boot.log
 	grep -q JOSHOS_TIMER_IRQ_OK boot.log
 	grep -q JOSHOS_IPI_OK boot.log
+	grep -q JOSHOS_SMP_AP_STARTUP_OK boot.log
+	grep -q JOSHOS_SMP_CROSS_CPU_IPI_OK boot.log
+	grep -q JOSHOS_SMP_ALLOCATOR_SCHEDULER_OK boot.log
+	grep -q JOSHOS_SMP_INDEPENDENT_WORK_OK boot.log
+	grep -q 'JOSHOS_SMP_ONLINE_COUNT=0x0000000000000004' boot.log
 	grep -q JOSHOS_INTERRUPT_INPUT_READY boot.log
 	grep -q JOSHOS_BOOT_OK boot.log
 	@echo "Josh OS boot smoke test passed."

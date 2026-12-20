@@ -42,6 +42,9 @@ paging_status_t paging_destroy_user_address_space(paging_address_space_t *space)
 int paging_address_space_self_test(void);
 paging_status_t paging_alloc_guarded_stack(uint32_t pages, uint64_t *base_out);
 int paging_verify_guarded_stack(uint64_t base, uint32_t pages);
+uint64_t paging_find_ap_bootstrap_page(void);
+paging_status_t paging_ap_bootstrap_mapping(uint64_t phys, int executable);
+void paging_release_ap_bootstrap_mapping(uint64_t phys);
 
 paging_status_t paging_create_user_address_space(paging_address_space_t *space_out);
 paging_status_t paging_map_user_page(const paging_address_space_t *space,
