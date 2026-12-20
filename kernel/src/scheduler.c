@@ -18,8 +18,10 @@ typedef struct thread {
     thread_state_t state;
     uint64_t switches;
     uint64_t waiting_on;
-    uint64_t input_deadline;
-    uint8_t waiting_input;
+    uint64_t event_deadline;
+    uint8_t waiting_event;
+    scheduler_predicate_t event_ready;
+    void *event_context;
     thread_entry_t entry;
     void *argument;
     uint64_t stack_base;
@@ -124,8 +126,10 @@ void scheduler_init(void) {
         threads[i].saved_rsp = 0;
         threads[i].switches = 0;
         threads[i].waiting_on = 0;
-        threads[i].input_deadline = 0;
-        threads[i].waiting_input = 0;
+        threads[i].event_deadline = 0;
+        threads[i].waiting_event = 0;
+        threads[i].event_ready = 0;
+        threads[i].event_context = 0;
         threads[i].entry = 0;
         threads[i].argument = 0;
         threads[i].address_space_root = 0;
@@ -137,8 +141,10 @@ void scheduler_init(void) {
     bootstrap_thread.state = THREAD_RUNNING;
     bootstrap_thread.switches = 0;
     bootstrap_thread.waiting_on = 0;
-    bootstrap_thread.input_deadline = 0;
-    bootstrap_thread.waiting_input = 0;
+    bootstrap_thread.event_deadline = 0;
+    bootstrap_thread.waiting_event = 0;
+    bootstrap_thread.event_ready = 0;
+    bootstrap_thread.event_context = 0;
     bootstrap_thread.entry = 0;
     bootstrap_thread.argument = 0;
     const paging_address_space_t *kernel_space =
@@ -180,8 +186,10 @@ static int scheduler_create_thread(
         thread->state = THREAD_READY;
         thread->switches = 0;
         thread->waiting_on = 0;
-        thread->input_deadline = 0;
-        thread->waiting_input = 0;
+        thread->event_deadline = 0;
+        thread->waiting_event = 0;
+        thread->event_ready = 0;
+        thread->event_context = 0;
         thread->entry = entry;
         thread->argument = argument;
         thread->address_space_root = address_space_root;
@@ -223,7 +231,7 @@ static thread_t *next_or_idle(void) {
         int can_wake = 0;
         for (uint32_t slot = 0; slot <= SCHEDULER_MAX_THREADS; ++slot) {
             thread_t *t = thread_for_slot(slot);
-            if (t && t->state == THREAD_BLOCKED && t->waiting_input) can_wake = 1;
+            if (t && t->state == THREAD_BLOCKED && t->waiting_event) can_wake = 1;
         }
         if (!can_wake) return 0;
         __asm__ volatile ("sti; hlt; cli" ::: "memory");
@@ -266,7 +274,7 @@ int scheduler_wait_thread(uint64_t target_id) {
         target == previous || target->state == THREAD_UNUSED) goto done;
     if (target->state == THREAD_DEAD) { ok = 1; goto done; }
     thread_t *cursor = target;
-    for (uint32_t i = 0; cursor->state == THREAD_BLOCKED && !cursor->waiting_input; ++i) {
+    for (uint32_t i = 0; cursor->state == THREAD_BLOCKED && !cursor->waiting_event; ++i) {
         if (i >= SCHEDULER_MAX_THREADS + 1u) goto done;
         cursor = find_thread_by_id(cursor->waiting_on);
         if (!cursor || cursor == previous) goto done;
@@ -284,19 +292,23 @@ done:
     return ok;
 }
 
-int scheduler_wait_input(scheduler_predicate_t ready, uint64_t deadline) {
+int scheduler_wait_event(scheduler_predicate_t ready, void *context, uint64_t deadline) {
     uint64_t flags = interrupts_save_disable();
     int result = -1;
     if (!ready || scheduler_local() != &schedulers[0] || !current ||
         current->state != THREAD_RUNNING || !timer_frequency_hz()) goto done;
     thread_t *previous = current;
-    while (!ready()) {
+    while (!ready(context)) {
         if (timer_ticks() >= deadline) { result = 0; goto done; }
-        previous->waiting_input = 1;
-        previous->input_deadline = deadline;
+        previous->waiting_event = 1;
+        previous->event_ready = ready;
+        previous->event_context = context;
+        previous->event_deadline = deadline;
         previous->state = THREAD_BLOCKED;
         if (!switch_to(previous, next_or_idle())) {
-            previous->waiting_input = 0;
+            previous->waiting_event = 0;
+            previous->event_ready = 0;
+            previous->event_context = 0;
             previous->state = THREAD_RUNNING;
             goto done;
         }
@@ -307,16 +319,20 @@ done:
     return result;
 }
 
-void scheduler_input_irq(void) {
+static int input_ready(void *context) { (void)context; return input_pending(); }
+int scheduler_wait_input(uint64_t deadline) { return scheduler_wait_event(input_ready, 0, deadline); }
+
+void scheduler_notify_events(void) {
     if (scheduler_local() != &schedulers[0] || !current) return;
     uint64_t now = timer_ticks();
-    int ready = input_pending();
     for (uint32_t slot = 0; slot <= SCHEDULER_MAX_THREADS; ++slot) {
         thread_t *t = thread_for_slot(slot);
-        if (t && t->state == THREAD_BLOCKED && t->waiting_input &&
-            (ready || now >= t->input_deadline)) {
-            t->waiting_input = 0;
-            t->input_deadline = 0;
+        if (t && t->state == THREAD_BLOCKED && t->waiting_event &&
+            (now >= t->event_deadline || (t->event_ready && t->event_ready(t->event_context)))) {
+            t->waiting_event = 0;
+            t->event_ready = 0;
+            t->event_context = 0;
+            t->event_deadline = 0;
             t->state = THREAD_READY;
         }
     }
@@ -330,6 +346,27 @@ static void wake_exit_waiters(uint64_t id) {
             waiter->state = THREAD_READY;
         }
     }
+}
+
+/* Cancel only a suspended local thread; the audited userspace wait paths
+ * own no locks while blocked. Caller reclaims the inactive address space. */
+int scheduler_cancel_thread(uint64_t id) {
+    uint64_t flags = interrupts_save_disable();
+    thread_t *t = find_thread_by_id(id);
+    int ok = 0;
+    if (t && t != current && t != &bootstrap_thread &&
+        (t->state == THREAD_READY || t->state == THREAD_BLOCKED)) {
+        t->waiting_on = 0;
+        t->waiting_event = 0;
+        t->event_ready = 0;
+        t->event_context = 0;
+        t->event_deadline = 0;
+        t->state = THREAD_DEAD;
+        wake_exit_waiters(id);
+        ok = 1;
+    }
+    interrupts_restore(flags);
+    return ok;
 }
 
 __attribute__((noreturn)) void scheduler_exit_current(void) {
