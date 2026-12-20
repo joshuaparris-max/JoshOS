@@ -1,5 +1,6 @@
 adwaita-icon-theme
 alsa-utils
+bubblewrap
 ca-certificates
 ca-certificates-mozilla
 curl
@@ -8,6 +9,8 @@ ffmpeg
 firefox
 foot
 fuzzel
+git
+github-cli
 greetd
 greetd-agreety
 grim
@@ -26,7 +29,9 @@ mousepad
 network-manager-applet
 networkmanager
 nm-connection-editor
+nodejs
 noto-fonts
+openssh
 openssl
 pavucontrol
 pipewire
@@ -38,6 +43,7 @@ procps-ng
 python
 python-pillow
 python-pypdf
+ripgrep
 sane
 sane-airscan
 seatd

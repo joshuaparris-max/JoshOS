@@ -171,5 +171,6 @@ The Stage 0 product ISO is intentionally a compatibility vehicle: ArchISO + Ligh
 - [Product-track architecture](docs/product/ARCHITECTURE.md)
 - [Product-track roadmap](docs/product/ROADMAP.md)
 - [Design principles](docs/DESIGN_PRINCIPLES.md)
+- [Developer Mode](docs/developer-mode.md)
 - [VirtualBox product ISO test](docs/VIRTUALBOX.md)
 - [Architecture decisions](docs/decisions/)

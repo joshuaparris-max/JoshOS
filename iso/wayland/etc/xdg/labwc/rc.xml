@@ -2,6 +2,7 @@
   <keyboard>
     <default/>
     <keybind key="W-Return"><action name="Execute" command="foot"/></keybind>
+    <keybind key="C-A-t"><action name="Execute" command="foot"/></keybind>
     <keybind key="W-space"><action name="Execute" command="fuzzel"/></keybind>
     <keybind key="W-e"><action name="Execute" command="thunar"/></keybind>
     <keybind key="W-b"><action name="Execute" command="firefox"/></keybind>

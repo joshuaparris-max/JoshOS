@@ -49,6 +49,10 @@ for slow hosts; guest failures, stalled stages and missing markers remain fatal.
 BIOS and UEFI are sequential because the second boot must restore browser state
 from the first. No paid runner or dropped hardware packages are required.
 
+## Developer Mode
+
+The opt-in `josh-dev` command supports isolated worktrees and candidate builds. Open the Wayland terminal with **Ctrl+Alt+T** or **Super+Enter**. Installation of the optional toolchain requires authorised administrative access; this integration does not restore passwordless sudo. See [Developer Mode](../docs/developer-mode.md).
+
 ## VirtualBox
 
 Create a VM with:

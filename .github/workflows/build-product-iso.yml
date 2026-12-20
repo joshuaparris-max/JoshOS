@@ -50,6 +50,9 @@ jobs:
       - name: Validate product scripts
         run: |
           bash -n scripts/build-iso.sh
+          bash -n iso/overlay/usr/local/bin/josh-dev
+          bash -n scripts/test-developer-mode.sh
+          bash scripts/test-developer-mode.sh
           bash -n scripts/test-josh-audio.sh
           bash -n iso/overlay/usr/local/bin/josh-audio
           bash scripts/test-josh-audio.sh
