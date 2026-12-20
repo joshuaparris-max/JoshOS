@@ -30,6 +30,41 @@ user_probe_start:
     cmpq $(user_probe_message_end-user_probe_message), %rax
     jne 1f
 
+    # Whole-range rejection: null, supervisor/unmapped, wrap, and crossing
+    # from the last mapped stack byte into an unmapped page.
+    xorq %rdi, %rdi
+    movq $1, %rsi
+    movq $1, %rax
+    int $0x80
+    cmpq $-1, %rax
+    jne 1f
+
+    movabsq $0x00007fffffffdfff, %rdi
+    movq $2, %rsi
+    movq $1, %rax
+    int $0x80
+    cmpq $-1, %rax
+    jne 1f
+
+    movq $-1, %rdi
+    movq $2, %rsi
+    movq $1, %rax
+    int $0x80
+    cmpq $-1, %rax
+    jne 1f
+
+    movq $-1, %rax
+    int $0x80
+    cmpq $-1, %rax
+    jne 1f
+
+    movq $1, %rax
+    leaq user_probe_copy_message(%rip), %rdi
+    movq $(user_probe_copy_message_end-user_probe_copy_message), %rsi
+    int $0x80
+    cmpq $(user_probe_copy_message_end-user_probe_copy_message), %rax
+    jne 1f
+
     movq $3, %rax
     int $0x80
     testq %rax, %rax
@@ -69,6 +104,22 @@ user_probe_start:
     cmpq $-1, %rax
     jne 1f
 
+    # Copy-out must reject a read-only RX page and an incomplete range,
+    # without consuming any queued input.
+    leaq user_probe_message(%rip), %rdi
+    movq $1, %rsi
+    movq $4, %rax
+    int $0x80
+    cmpq $-1, %rax
+    jne 1f
+
+    movabsq $0x00007fffffffdfff, %rdi
+    movq $1, %rsi
+    movq $4, %rax
+    int $0x80
+    cmpq $-1, %rax
+    jne 1f
+
     movq %rsp, %rdi
     movq $1, %rsi
     movq $4, %rax
@@ -98,6 +149,9 @@ user_probe_start:
 user_probe_message:
     .ascii "JOSHOS_USERSPACE_HELLO\n"
 user_probe_message_end:
+user_probe_copy_message:
+    .ascii "JOSHOS_USER_COPY_NEGATIVE_OK\n"
+user_probe_copy_message_end:
 #ifdef JOSHOS_RING3_INPUT_TEST
 user_probe_input_message:
     .ascii "JOSHOS_USERSPACE_INPUT_OK\n"
