@@ -254,6 +254,43 @@ user_elf_status_t user_elf_segment(const void *image,
     return USER_ELF_BAD_SEGMENT;
 }
 
+user_elf_status_t user_elf_prepare_page(const void *image, size_t image_size,
+                                        uint64_t page_address, void *buffer,
+                                        size_t capacity, uint32_t *flags_out) {
+    if (!buffer || !flags_out || capacity < USER_ELF_PAGE_SIZE ||
+        page_address != page_down(page_address)) return USER_ELF_BAD_ARGUMENT;
+    if (!user_range(page_address, USER_ELF_PAGE_SIZE)) return USER_ELF_OUTSIDE_USER_RANGE;
+
+    /* Validate the whole plan before exposing any bytes or permissions. */
+    user_elf_plan_t plan;
+    user_elf_status_t status = user_elf_validate(image, image_size, &plan);
+    if (status != USER_ELF_OK) return status;
+
+    const elf64_header_t *header = image;
+    const uint64_t limit = page_address + USER_ELF_PAGE_SIZE;
+    for (uint16_t i = 0; i < header->phnum; ++i) {
+        const elf64_phdr_t *segment = phdr(image, header, i);
+        if (segment->type != PT_LOAD || !segment->memsz ||
+            segment->vaddr >= limit || segment->vaddr + segment->memsz <= page_address) {
+            continue;
+        }
+
+        /* Validation excludes shared pages. Zero both padding and BSS, then
+         * copy only the intersection with the file-backed segment prefix. */
+        uint8_t *out = buffer;
+        const uint8_t *bytes = image;
+        const uint64_t start = segment->vaddr > page_address ? segment->vaddr : page_address;
+        const uint64_t file_end = segment->vaddr + segment->filesz;
+        for (size_t j = 0; j < USER_ELF_PAGE_SIZE; ++j) out[j] = 0;
+        for (uint64_t va = start; va < limit && va < file_end; ++va) {
+            out[va - page_address] = bytes[segment->offset + (va - segment->vaddr)];
+        }
+        *flags_out = segment->flags & (USER_ELF_PF_R | USER_ELF_PF_W | USER_ELF_PF_X);
+        return USER_ELF_OK;
+    }
+    return USER_ELF_BAD_SEGMENT;
+}
+
 const char *user_elf_status_string(user_elf_status_t status) {
     switch (status) {
         case USER_ELF_OK: return "ok";

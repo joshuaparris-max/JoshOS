@@ -77,7 +77,47 @@ static void make_valid(uint8_t image[8192]) {
     p[1].align = 0x100;
 }
 
+static void test_page_preparation(void) {
+    uint8_t image[8192], page[USER_ELF_PAGE_SIZE], expected[USER_ELF_PAGE_SIZE];
+    make_valid(image);
+    phdr_t *segments = (phdr_t *)(image + sizeof(ehdr_t));
+    const uint64_t base = USER_ELF_VADDR_MIN;
+    uint32_t flags = 0;
+    image[0x1000] = 0x42;
+    expect("executable page",
+           user_elf_prepare_page(image, sizeof(image), base + 0x1000, page, sizeof(page), &flags)
+               == USER_ELF_OK && flags == (USER_ELF_PF_R | USER_ELF_PF_X) && page[0] == 0x42);
+
+    segments[1].vaddr = base + 0x2ff8;
+    segments[1].align = 1;
+    segments[1].memsz = 0x2000;
+    for (unsigned i = 0; i < 16; ++i) image[0x200 + i] = (uint8_t)(i + 1);
+    for (unsigned i = 0; i < 3; ++i) {
+        memset(page, 0xaa, sizeof(page));
+        memset(expected, 0, sizeof(expected));
+        if (i == 0) memcpy(expected + 0xff8, image + 0x200, 8);
+        if (i == 1) memcpy(expected, image + 0x208, 8);
+        expect("unaligned data, partial and full BSS pages",
+               user_elf_prepare_page(image, sizeof(image), base + 0x2000 + i * 4096,
+                                     page, sizeof(page), &flags) == USER_ELF_OK &&
+               flags == (USER_ELF_PF_R | USER_ELF_PF_W) && !memcmp(page, expected, sizeof(page)));
+    }
+
+    memset(page, 0xab, sizeof(page));
+    memcpy(expected, page, sizeof(page));
+    flags = 123;
+    expect("hole", user_elf_prepare_page(image, sizeof(image), base, page, sizeof(page),
+                                          &flags) == USER_ELF_BAD_SEGMENT);
+    expect("small buffer", user_elf_prepare_page(image, sizeof(image), base + 4096, page,
+                                                  sizeof(page)-1, &flags) == USER_ELF_BAD_ARGUMENT);
+    segments[1].flags |= USER_ELF_PF_X;
+    expect("invalid later segment", user_elf_prepare_page(image, sizeof(image), base + 4096,
+            page, sizeof(page), &flags) == USER_ELF_WX_SEGMENT);
+    expect("failed loads preserve output", flags == 123 && !memcmp(expected, page, sizeof(page)));
+}
+
 int main(void) {
+    test_page_preparation();
     uint8_t image[8192];
     user_elf_plan_t plan;
     user_elf_segment_t segment;
