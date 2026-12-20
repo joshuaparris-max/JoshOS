@@ -13,6 +13,9 @@
 #define JOSH_SYS_INPUT_READ UINT64_C(4)
 #define JOSH_SYS_INPUT_DROPPED UINT64_C(5)
 
+/* ABI 0.2 legacy failure sentinel. Do not silently change return values. */
+#define JOSH_SYS_ERROR UINT64_MAX
+
 #define JOSH_INPUT_MAX_BATCH ((uint64_t)INPUT_QUEUE_MAX_EVENTS)
 
 typedef struct {

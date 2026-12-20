@@ -21,9 +21,30 @@ The ambition is to push the Josh-owned boundary downward over time without compr
 
 ---
 
-## Progress checklist — all 38 phases
+## Native delivery order — runnable outcomes first
 
-**Evidence checkpoint: 20 December 2026.** **9/38 phases fully checked; 173/465 phase subtasks checked.** These are task counts, not percentages of engineering effort. Phase boxes now close only when every listed required subtask is checked; earlier first-milestone successes remain recorded in their nested tasks (including phases 1 and 11). Checked subtasks retain the detailed roadmap's recorded status or cite verified evidence. Unchecked includes partial, not yet implemented, and not yet reconciled; it does not imply that no code exists. Existing original task IDs are preserved; Pn.xx are stable master checklist references, not new duplicate engineering work. Use the linked source roadmaps for detailed requirements and keep this consolidated checklist reconciled with them. Physical validation is separate from QEMU. Phase 37 is optional. Product and integration gates below are separate and are not included in the phase subtask count.
+**Next deliverable: a small, independent native userspace system, not a larger set of green phase boxes.** The 38-phase checklist below is an evidence index, not execution order or an estimate of remaining effort. Preserve completed work; allow a proven design to be replaced and reopen affected evidence when a regression invalidates it.
+
+| Order | Outcome and exit test | Existing scope |
+|---|---|---|
+| 1 — processes and authority | Two simultaneously runnable isolated CPL3 tasks with distinct page mappings; real exit/wait/reap and contained faults; timer-driven user preemption with a CPU hog and a progressing peer; blocked input/IPC wait wakes without polling; bounded copy-in/out, explicit handles/rights, errors and negative tests. | P10.07–10, P11.02–08, P14.01/04/08–14, P9.07 integration |
+| 2 — executable to shell | Load multiple ELF segments and zero BSS, reject overlap/W+X, reclaim every allocation on failure/exit; launch native init and two ordinary programs from a validated image; interactive userspace shell reads/writes a file, starts and waits for a child and handles failure. | P12.02–10, P13.07–12, P14.01–07 |
+| 3 — usable native desktop | A minimal service/compositor renders two independently owned windows, routes focused input, handles disconnect, and restores a real saved file/session; use a software framebuffer first. | P15–17 and only required portions of P18–21 |
+| 4 — daily-use hardware and recovery | Finish the drivers/network/storage features needed by the previous outcomes; prove safe installation/update/recovery on disposable images and then a named physical target. Broaden support only when the preceding user journey works. | Remaining P8, P13–14, P18–25; firmware P26+ only as justified |
+
+**Scope control:** finish a thin end-to-end slice before expanding a subsystem. Keep existing verified QEMU drivers working; do not start more peripheral breadth solely to complete a phase. P8.03/.05/.06/.07 are pending unless needed to unblock a slice or a physical fault. Existing independently completed PRs can be integrated after review and exact-head CI; no new competing workstream. One native critical path; Linux-backed Personal and read-only physical bring-up remain separate and may progress without waiting for the native desktop.
+
+**Scheduler boundary:** the current per-CPU cooperative scheduler is a developmental baseline, not a general-purpose scheduler. Do not enable arbitrary kernel preemption or task migration until allocator, page tables/TLB, run queues, driver/DMA ownership, VFS and interrupt/lock ordering have been audited and stressed. First prove bounded BSP user-mode preemption, atomic condition-check/block/wake (including lost-wake/deadlock negative tests), and fault/exit cleanup; then extend across CPUs. Input polling is an experimental ABI, not desktop readiness.
+
+**ABI/security boundary:** ABI 0.x is experimental. Preserve current callers or version a deliberate break; do not promise permanent ABI stability. Before expanding native application syscalls, prove a single copy-in/out path, process-owned generation-checked handles, rights attenuation, close/reap and denied cross-process access; no raw kernel pointers or arbitrary physical I/O to Ring 3. Existing diagnostic syscalls remain development-only until authority is enforced. Define the error contract before adding a new public call. User-controlled input must be tested negatively as well as on the happy path.
+
+**Physical feedback gate:** capture a read-only native boot on the owner's named T61 (BIOS, external VGA, actual CPU/GPU/memory/PCI inventory, input, ACPI and boot identity; no internal disk writes). Record cold/warm boot and failure/recovery evidence for each runnable milestone before claiming hardware parity. Use a known-good boot USB, preserve Linux Mint, and retain diagnostic markers. If the target is unavailable, explicitly mark physical acceptance blocked and continue hardware-independent work. Do not confuse the Linux-backed T61 safe-graphics test with native-kernel parity. No firmware flashing or installation without explicit approval.
+
+**Evidence and maintenance:** check the existing Pn.xx row once, with a single exact-commit test or artifact reference. The linked detailed roadmaps and UN IDs are requirement/provenance references, not a second live status ledger. Generate all subtotals and phase flags using `python3 tools/plan_counts.py --write`; CI validates the derived views. Do not maintain duplicate counts or create new IDs to represent the same outcome. Report runnable outcomes, measured failures and blockers first; the count is only an audit view. Firmware wire changes are exceptional: prefer existing boot context or kernel discovery, with versioned optional extensions only when data must cross the boundary.
+
+## Progress checklist — all 38 phases (evidence index)
+
+**Evidence checkpoint: 20 December 2026.** **9/38 phases fully checked; 173/465 phase subtasks checked.** These are task counts, not percentages of engineering effort. Phase boxes now close only when every listed required subtask is checked; earlier first-milestone successes remain recorded in their nested tasks (including phases 1 and 11). Checked subtasks retain the detailed roadmap's recorded status or cite verified evidence. Unchecked includes partial, not yet implemented, and not yet reconciled; it does not imply that no code exists. Existing original task IDs are preserved; Pn.xx are stable master checklist references, not new duplicate engineering work. Use the linked source roadmaps for detailed requirements; their old checkboxes are historical snapshots, not independent live ledgers. Generate this index's derived counts from its task rows. Physical validation is separate from QEMU. Phase 37 is optional. Product and integration gates below are separate and are not included in the phase subtask count.
 
 ### Contracts and boot
 
@@ -170,8 +191,8 @@ The ambition is to push the Josh-owned boundary downward over time without compr
   - [x] **P10.04** — **UN-20261024-152-0209** per-thread kernel stack. — Scheduler thread slots allocate and verify guarded 16 KiB stacks through the Phase 4 stack arena ([paging.c](../kernel/src/paging.c), [run 50599553422](https://github.com/joshuaparris-max/JoshOS/actions/runs/50599553422)).
   - [x] **P10.05** — **UN-20261024-152-0210** process/address-space object. — `process_t` owns a user address space, pid/thread identity, guarded kernel-stack reference and lifecycle/exit status; `scheduler_create_task_thread()` carries the address-space root and scheduler switching activates per-task CR3 and TSS `rsp0` ([PR #80](https://github.com/joshuaparris-max/JoshOS/pull/80), [run 50604445200](https://github.com/joshuaparris-max/JoshOS/actions/runs/50604445200)).
   - [x] **P10.06** — **UN-20261024-152-0211** user-mode transition. — Ring 3 entry, syscall dispatch and successful user exit verified by the native ELF bootstrap ([PR #33](https://github.com/joshuaparris-max/JoshOS/pull/33), [run 50580897535](https://github.com/joshuaparris-max/JoshOS/actions/runs/50580897535)).
-  - [x] **P10.07** — **UN-20261024-152-0212** process lifecycle. — User-mode process entry under the scheduler, `PROCESS_RUNNING`/`PROCESS_EXITED`/`PROCESS_FAULTED` lifecycle, and reap through `process_destroy()` ([PR #86](https://github.com/joshuaparris-max/JoshOS/pull/86), [run 50606035606](https://github.com/joshuaparris-max/JoshOS/actions/runs/50606035606)).
-  - [x] **P10.08** — **UN-20261024-152-0213** wait/exit. — `JOSH_SYS_EXIT` marks the process exited and returns control to the scheduler; `process_wait()` waits and returns status; user-program exit status `0x2a` and wait/reap verified in boot self-test ([PR #86](https://github.com/joshuaparris-max/JoshOS/pull/86), [run 50606035606](https://github.com/joshuaparris-max/JoshOS/actions/runs/50606035606)).
+  - [x] **P10.07** — **UN-20261024-152-0212** process lifecycle. — User-mode process entry under the scheduler, `PROCESS_RUNNING`/`PROCESS_EXITED`/`PROCESS_FAULTED` lifecycle, and reap through `process_destroy()` ([PR #86](https://github.com/joshuaparris-max/JoshOS/pull/86), [run 50616852091](https://github.com/joshuaparris-max/JoshOS/actions/runs/50616852091)).
+  - [x] **P10.08** — **UN-20261024-152-0213** wait/exit. — `JOSH_SYS_EXIT` marks the process exited and returns control to the scheduler; `process_wait()` waits and returns status; user-program exit status `0x2a` and wait/reap verified in boot self-test ([PR #86](https://github.com/joshuaparris-max/JoshOS/pull/86), [run 50616852091](https://github.com/joshuaparris-max/JoshOS/actions/runs/50616852091)).
   - [ ] **P10.09** — **UN-20261024-152-0214** basic signals/events only if the Josh process model needs them.
   - [ ] **P10.10** — Run two isolated native tasks with distinct address spaces, scheduling, exit and fault recovery. — **Open:** single-user-task exit/wait/reap and CPL3 fault containment are verified, but the end-to-end two-isolated-task run remains to be proven; see [K9](KERNEL_ROADMAP.md#k9--processes-and-threads).
 - [ ] **Phase 11 — User/kernel boundary:** Ring 3 + syscall ABI. First native ELF64 Ring 3 program, syscall and successful exit verified: [merged ELF bootstrap PR #33](https://github.com/joshuaparris-max/JoshOS/pull/33), [native post-merge CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50580897535). General ELF loader and full ABI are not complete. **Detailed tasks:** [Kernel K10](KERNEL_ROADMAP.md), [Kernel K11](KERNEL_ROADMAP.md). **First milestone verified; remaining phase-level tasks are tracked below.**
@@ -825,21 +846,7 @@ Implement:
 
 ## Phases 2–11 — turn the demonstrator into a kernel
 
-In order:
-
-1. exceptions and panic path;
-2. physical allocator;
-3. kernel-owned paging;
-4. heap;
-5. APIC/timer/interrupts;
-6. CPU feature model and later SMP;
-7. device discovery;
-8. event-driven input;
-9. scheduler/processes;
-10. Ring 3 transition;
-11. syscall ABI.
-
-Do not add userspace until memory protection and failure reporting are reliable enough to make bugs understandable.
+These are subsystem requirements, not a serial execution queue. Follow the native delivery order at the top of this plan. With the exception/memory/interrupt foundations already present, prioritise process isolation, blocking/wakeup, preemption and the security boundary over additional peripheral coverage.
 
 ## Phases 12–17 — become an operating system
 
@@ -1022,7 +1029,7 @@ A credible full-stack claim requires:
 
 The original milestone — JoshBootloader enters the canonical x86-64 Josh kernel without Limine in QEMU — has been demonstrated. The native ELF64 bootstrap and product BIOS/UEFI acceptance have also passed. The next native milestone is a general multi-page ELF loader and multiple isolated processes; the parallel firmware milestone is the verified coreboot-to-JoshBootloader-to-kernel chain. The product milestone is physical live USB verification before permanent installation.
 
-Follow the progress checklist above and the detailed roadmaps; do not repeat already verified work or treat virtual tests as physical hardware certification.
+Follow the runnable-outcome sequence at the top; use the checklist only as the evidence index. Do not repeat verified work or treat virtual tests as physical hardware certification.
 
 ## Cross-portfolio reuse constraint (2026-12-20)
 Consult [PORTFOLIO_INTEGRATION.md](product/PORTFOLIO_INTEGRATION.md) before selecting a new implementation task. Preserve existing phase/UN IDs and evidence; product PORT/HW/UX/SIG work is tracked separately and does not alter the native denominator. Use existing build coordination and verification contracts where supported; native kernel drivers/services still require native implementations and evidence. Run portfolio capability review and Linux-backed hardware recovery alongside independent native tasks. No new completion is asserted by this documentation update.

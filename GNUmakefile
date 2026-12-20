@@ -85,6 +85,8 @@ smoke: $(IMAGE).iso
 	grep -q JOSHOS_PROCESS_FAULT_OK boot.log
 	grep -q JOSHOS_PROCESS_CPL3_FAULT_OK boot.log
 	grep -q JOSHOS_PROCESS_LIFECYCLE_SELFTEST_OK boot.log
+	grep -q JOSHOS_SCHEDULER_BLOCK_WAKE_OK boot.log
+	grep -q JOSHOS_TWO_USER_TASKS_ISOLATED_OK boot.log
 	grep -q JOSHOS_HEAP_OK boot.log
 	grep -q JOSHOS_HEAP_SELF_TEST_OK boot.log
 	grep -q JOSHOS_PCI_OK boot.log
@@ -196,6 +198,7 @@ ring3-smoke: limine-binary/limine kernel/.deps-obtained limine.conf
 	grep -q JOSHOS_RING3_ENTER ring3-boot.log
 	grep -q JOSHOS_RING3_SYSCALL_OK ring3-boot.log
 	grep -q JOSHOS_USERSPACE_HELLO ring3-boot.log
+	grep -q JOSHOS_USER_COPY_NEGATIVE_OK ring3-boot.log
 	grep -q 'JOSHOS_USERSPACE_EXIT_STATUS=0x0000000000000000' ring3-boot.log
 	grep -q JOSHOS_USERSPACE_EXIT_OK ring3-boot.log
 	@echo "Josh OS Ring 3 syscall smoke test passed."

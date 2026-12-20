@@ -11,7 +11,8 @@ typedef enum {
     THREAD_UNUSED = 0,
     THREAD_READY,
     THREAD_RUNNING,
-    THREAD_DEAD
+    THREAD_DEAD,
+    THREAD_BLOCKED
 } thread_state_t;
 
 typedef struct {
@@ -32,6 +33,8 @@ int scheduler_create_task_thread(
     uint64_t *thread_id_out
 );
 void scheduler_yield(void);
+/* Current CPU only; block until target exits. Reject invalid or cyclic waits. */
+int scheduler_wait_thread(uint64_t target_id);
 __attribute__((noreturn)) void scheduler_exit_current(void);
 uint64_t scheduler_current_thread_id(void);
 uint32_t scheduler_live_thread_count(void);

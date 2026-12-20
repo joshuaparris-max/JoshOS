@@ -33,8 +33,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y clang lld make xorriso qemu-system-x86 curl git
 
-      - name: Host protocol tests
-        run: make host-tests
+      - name: Derived roadmap count and host protocol tests
+        run: |
+          python3 tools/plan_counts.py --self-test
+          python3 tools/plan_counts.py --check
+          make host-tests
 
       - name: Build ISO
         run: make
