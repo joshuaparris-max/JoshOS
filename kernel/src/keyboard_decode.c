@@ -62,6 +62,8 @@ int keyboard_decode_scancode(
     event_out->value_x = 0;
     event_out->value_y = 0;
     event_out->pressed = released ? 0 : 1;
+    event_out->repeat = 0;
+    event_out->buttons = 0;
     event_out->character = (!released && extended_bit == 0)
         ? translate(code, (state->modifiers & INPUT_MOD_SHIFT) != 0)
         : 0;

@@ -52,6 +52,15 @@ int main(void) {
            keyboard_decode_scancode(&state, 0x9d, &event));
     expect("ctrl clear", (event.modifiers & INPUT_MOD_CTRL) == 0);
 
+    expect("alt make",
+           keyboard_decode_scancode(&state, 0x38, &event));
+    expect("alt set",
+           (event.modifiers & INPUT_MOD_ALT) != 0 &&
+           event.repeat == 0 && event.buttons == 0);
+    expect("alt break",
+           keyboard_decode_scancode(&state, 0xb8, &event));
+    expect("alt clear", (event.modifiers & INPUT_MOD_ALT) == 0);
+
     if (failures) return 1;
     puts("PS/2 keyboard decoder tests passed");
     return 0;

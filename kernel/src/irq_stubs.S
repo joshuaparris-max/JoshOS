@@ -54,6 +54,7 @@
 
 IRQ_STUB irq_stub_32 32
 IRQ_STUB irq_stub_33 33
+IRQ_STUB irq_stub_44 44
 IRQ_STUB irq_stub_254 254
 IRQ_STUB irq_stub_255 255
 

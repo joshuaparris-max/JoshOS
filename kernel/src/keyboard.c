@@ -9,6 +9,7 @@
 #define PS2_STATUS_COMMAND 0x64u
 #define PS2_STATUS_OUTPUT_FULL 0x01u
 #define PS2_STATUS_INPUT_FULL 0x02u
+#define PS2_STATUS_AUX_DATA 0x20u
 #define PS2_COMMAND_READ_CONFIG 0x20u
 #define PS2_COMMAND_WRITE_CONFIG 0x60u
 #define PS2_CONFIG_IRQ1 0x01u
@@ -55,6 +56,7 @@ static void keyboard_interrupt(uint8_t vector, void *context) {
 
     uint8_t status = inb(PS2_STATUS_COMMAND);
     if ((status & PS2_STATUS_OUTPUT_FULL) == 0) return;
+    if ((status & PS2_STATUS_AUX_DATA) != 0) return;
 
     uint8_t scancode = inb(PS2_DATA);
     input_event_t event;

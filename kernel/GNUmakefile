@@ -83,10 +83,12 @@ HOST_TEST_PCI := obj-host/test_pci
 HOST_TEST_INPUT := obj-host/test_input
 HOST_TEST_TIMER := obj-host/test_timer
 HOST_TEST_KEYBOARD := obj-host/test_keyboard_decode
+HOST_TEST_MOUSE_DECODE := obj-host/test_mouse_decode
+HOST_TEST_INPUT_REPEAT := obj-host/test_input_repeat
 HOST_TEST_SMP := obj-host/test_smp_topology
 HOST_TEST_STORAGE := obj-host/test_storage
 HOST_TEST_VFS := obj-host/test_vfs
-HOST_TESTS := $(HOST_TEST_PANIC) $(HOST_TEST_BOOT) $(HOST_TEST_PMM) $(HOST_TEST_CPU) $(HOST_TEST_HEAP) $(HOST_TEST_NET) $(HOST_TEST_NETDEV) $(HOST_TEST_NET_STACK) $(HOST_TEST_SPINLOCK) $(HOST_TEST_ACPI) $(HOST_TEST_APIC_ROUTE) $(HOST_TEST_POWER) $(HOST_TEST_PCI) $(HOST_TEST_INPUT) $(HOST_TEST_TIMER) $(HOST_TEST_KEYBOARD) $(HOST_TEST_SMP) $(HOST_TEST_STORAGE) $(HOST_TEST_VFS) $(HOST_TEST_USER_ELF)
+HOST_TESTS := $(HOST_TEST_PANIC) $(HOST_TEST_BOOT) $(HOST_TEST_PMM) $(HOST_TEST_CPU) $(HOST_TEST_HEAP) $(HOST_TEST_NET) $(HOST_TEST_NETDEV) $(HOST_TEST_NET_STACK) $(HOST_TEST_SPINLOCK) $(HOST_TEST_ACPI) $(HOST_TEST_APIC_ROUTE) $(HOST_TEST_POWER) $(HOST_TEST_PCI) $(HOST_TEST_INPUT) $(HOST_TEST_TIMER) $(HOST_TEST_KEYBOARD) $(HOST_TEST_MOUSE_DECODE) $(HOST_TEST_INPUT_REPEAT) $(HOST_TEST_SMP) $(HOST_TEST_STORAGE) $(HOST_TEST_VFS) $(HOST_TEST_USER_ELF)
 
 .PHONY: all clean distclean host-tests FORCE
 all: bin/$(OUTPUT)
@@ -178,6 +180,14 @@ $(HOST_TEST_KEYBOARD): tests/test_keyboard_decode.c src/keyboard_decode.c src/ke
 	mkdir -p $(dir $@)
 	$(HOSTCC) $(HOST_CFLAGS) -I src tests/test_keyboard_decode.c src/keyboard_decode.c -o $@
 
+$(HOST_TEST_MOUSE_DECODE): tests/test_mouse_decode.c src/mouse_decode.c src/mouse_decode.h src/input.h
+	mkdir -p $(dir $@)
+	$(HOSTCC) $(HOST_CFLAGS) -I src tests/test_mouse_decode.c src/mouse_decode.c -o $@
+
+$(HOST_TEST_INPUT_REPEAT): tests/test_input_repeat.c src/input_repeat.c src/input_repeat.h src/input.h
+	mkdir -p $(dir $@)
+	$(HOSTCC) $(HOST_CFLAGS) -I src tests/test_input_repeat.c src/input_repeat.c -o $@
+
 $(HOST_TEST_SMP): tests/test_smp_topology.c src/smp_topology.c src/smp.h src/acpi.h
 	mkdir -p $(dir $@)
 	$(HOSTCC) $(HOST_CFLAGS) -I src tests/test_smp_topology.c src/smp_topology.c -o $@
@@ -216,6 +226,8 @@ host-tests: $(HOST_TESTS)
 	$(HOST_TEST_INPUT)
 	$(HOST_TEST_TIMER)
 	$(HOST_TEST_KEYBOARD)
+	$(HOST_TEST_MOUSE_DECODE)
+	$(HOST_TEST_INPUT_REPEAT)
 	$(HOST_TEST_SMP)
 	$(HOST_TEST_STORAGE)
 	$(HOST_TEST_VFS)

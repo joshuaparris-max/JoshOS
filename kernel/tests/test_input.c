@@ -33,6 +33,22 @@ int main(void) {
     expect("empty", !input_pop(&out));
 
     input_reset();
+    input_event_t pointer = {
+        .type = INPUT_EVENT_POINTER,
+        .code = INPUT_POINTER_MOVE,
+        .value_x = 7,
+        .value_y = -3,
+        .buttons = INPUT_BUTTON_LEFT
+    };
+    expect("pointer push", input_push_isr(&pointer));
+    expect("pointer pop", input_pop(&out));
+    expect("pointer payload",
+           out.type == INPUT_EVENT_POINTER &&
+           out.code == INPUT_POINTER_MOVE &&
+           out.value_x == 7 && out.value_y == -3 &&
+           out.buttons == INPUT_BUTTON_LEFT);
+
+    input_reset();
     for (unsigned i = 0; i < 127; ++i) {
         event.code = (uint16_t)i;
         expect("fill queue", input_push_isr(&event));

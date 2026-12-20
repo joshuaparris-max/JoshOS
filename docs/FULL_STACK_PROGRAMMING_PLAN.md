@@ -23,7 +23,7 @@ The ambition is to push the Josh-owned boundary downward over time without compr
 
 ## Progress checklist — all 38 phases
 
-**Evidence checkpoint: 20 December 2026.** **8/38 phases fully checked; 158/465 phase subtasks checked.** These are task counts, not percentages of engineering effort. Phase boxes now close only when every listed required subtask is checked; earlier first-milestone successes remain recorded in their nested tasks (including phases 1 and 11). Checked subtasks retain the detailed roadmap's recorded status or cite verified evidence. Unchecked includes partial, not yet implemented, and not yet reconciled; it does not imply that no code exists. Existing original task IDs are preserved; Pn.xx are stable master checklist references, not new duplicate engineering work. Use the linked source roadmaps for detailed requirements and keep this consolidated checklist reconciled with them. Physical validation is separate from QEMU. Phase 37 is optional. Product and integration gates below are separate and are not included in the phase subtask count.
+**Evidence checkpoint: 20 December 2026.** **8/38 phases fully checked; 163/465 phase subtasks checked.** These are task counts, not percentages of engineering effort. Phase boxes now close only when every listed required subtask is checked; earlier first-milestone successes remain recorded in their nested tasks (including phases 1 and 11). Checked subtasks retain the detailed roadmap's recorded status or cite verified evidence. Unchecked includes partial, not yet implemented, and not yet reconciled; it does not imply that no code exists. Existing original task IDs are preserved; Pn.xx are stable master checklist references, not new duplicate engineering work. Use the linked source roadmaps for detailed requirements and keep this consolidated checklist reconciled with them. Physical validation is separate from QEMU. Phase 37 is optional. Product and integration gates below are separate and are not included in the phase subtask count.
 
 ### Contracts and boot
 
@@ -153,14 +153,14 @@ The ambition is to push the Josh-owned boundary downward over time without compr
   - [ ] **P8.05** — **UN-20261024-152-0181** structured device tree/inventory exposed to userspace later.
   - [ ] **P8.06** — **UN-20261024-152-0182** clear ownership/lifetime rules.
   - [ ] **P8.07** — Verify native PCI/device inventory, resource bounds and driver matching against a QEMU device matrix.
-- [ ] **Phase 9 — Input:** PS/2 mouse → unified input events. Partial — interrupt-driven keyboard verified in [native post-merge CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50580897535); unified pointer and mouse input remain. **Detailed tasks:** [Kernel K8](KERNEL_ROADMAP.md).
-  - **Subtasks: 1/7 checked.** Source: [Kernel roadmap](KERNEL_ROADMAP.md) K8.
+- [ ] **Phase 9 — Input:** PS/2 mouse → unified input events. Partial — interrupt-driven keyboard, PS/2 mouse, unified event queue, key state/modifiers, repeat and pointer events are verified; userspace-facing queue remains. **Detailed tasks:** [Kernel K8](KERNEL_ROADMAP.md).
+  - **Subtasks: 6/7 checked.** Source: [Kernel roadmap](KERNEL_ROADMAP.md) K8.
   - [x] **P9.01** — **UN-20261024-152-0192** PS/2 interrupt-driven keyboard. — [native CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50580897535)
-  - [ ] **P9.02** — **UN-20261024-152-0193** PS/2 mouse where useful for early desktop work.
-  - [ ] **P9.03** — **UN-20261024-152-0194** input event abstraction.
-  - [ ] **P9.04** — **UN-20261024-152-0195** key state/modifiers.
-  - [ ] **P9.05** — **UN-20261024-152-0196** repeat.
-  - [ ] **P9.06** — **UN-20261024-152-0197** pointer events.
+  - [x] **P9.02** — **UN-20261024-152-0193** PS/2 mouse where useful for early desktop work. — Auxiliary-port init, IRQ12 handling and 3-byte packet decoding; QEMU monitor injection verifies `JOSHOS_INPUT_POINTER_OK` and `JOSHOS_INPUT_BUTTON_OK` ([run 50601406237](https://github.com/joshuaparris-max/JoshOS/actions/runs/50601406237), [issue #63](https://github.com/joshuaparris-max/JoshOS/issues/63)).
+  - [x] **P9.03** — **UN-20261024-152-0194** input event abstraction. — Unified bounded queue with key and pointer event types plus repeat/button metadata; host queue tests cover FIFO ordering and boundedness ([test_input.c](../kernel/tests/test_input.c)).
+  - [x] **P9.04** — **UN-20261024-152-0195** key state/modifiers. — Shift/Ctrl/Alt decoder state and modifier propagation; host tests cover press/release and extended-key handling ([test_keyboard_decode.c](../kernel/tests/test_keyboard_decode.c)).
+  - [x] **P9.05** — **UN-20261024-152-0196** repeat. — 500 ms delay and 50 ms repeat interval; host tests cover repeat timing, modifier updates, release and cancellation, and QEMU verifies `JOSHOS_INPUT_REPEAT_OK` ([test_input_repeat.c](../kernel/tests/test_input_repeat.c), [run 50601406237](https://github.com/joshuaparris-max/JoshOS/actions/runs/50601406237)).
+  - [x] **P9.06** — **UN-20261024-152-0197** pointer events. — Pointer-move and left/right/middle button events with current button mask; host tests cover signed deltas, Y-axis conversion, button transitions and overflow handling ([test_mouse_decode.c](../kernel/tests/test_mouse_decode.c)).
   - [ ] **P9.07** — **UN-20261024-152-0198** userspace-facing input queue later.
 - [ ] **Phase 10 — Processes:** Context switching + scheduler. Partial — process/scheduler foundations; two independent isolated tasks require end-to-end proof. **Detailed tasks:** [Kernel K9](KERNEL_ROADMAP.md).
   - **Subtasks: 0/10 checked.** Source: [Kernel roadmap](KERNEL_ROADMAP.md) K9.
