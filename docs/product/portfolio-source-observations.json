@@ -1,0 +1,122 @@
+[
+  {
+    "repo": "Parris-Tech-Services/FedoraCrashDoctor",
+    "head": "d6a3f64011c4ee3733fd16efc06dd4b54c0e889d",
+    "reviewedHead": "d6a3f64011c4ee3733fd16efc06dd4b54c0e889d",
+    "evidence": "source",
+    "path": "host_stability_audit.py",
+    "blob": "fa754c12fc60a763dc683cda3fd59afe5d4f4c15",
+    "tasks": [
+      "HW-01",
+      "HW-02",
+      "HW-04",
+      "HW-05",
+      "SIG-01"
+    ],
+    "scope": "bounded read-only subprocess collector; Arch portability remains unverified",
+    "observedDate": "2026-12-20"
+  },
+  {
+    "repo": "Parris-Tech-Services/ForgeGrid",
+    "head": "8094ee07133a88879c893c2210e9ce4ef646300a",
+    "reviewedHead": "8094ee07133a88879c893c2210e9ce4ef646300a",
+    "evidence": "source",
+    "path": "internal/manifest/manifest.go",
+    "blob": "c79efc658804eee0ce4279ab74d48e89de83b6e9",
+    "tasks": [
+      "HW-10",
+      "HW-11",
+      "SIG-05"
+    ],
+    "scope": "typed manifest and strict YAML parsing; live worker and trust not tested",
+    "observedDate": "2026-12-20"
+  },
+  {
+    "repo": "Parris-Tech-Services/AgentCheck",
+    "head": "7761d8f738940011d283f7811554fbf40633e671",
+    "reviewedHead": "7761d8f738940011d283f7811554fbf40633e671",
+    "evidence": "source",
+    "path": "src/agentwitness/contracts/models.py",
+    "blob": "f7013d017bd41fccbb99b5c7ac1cb365fd9ca661",
+    "tasks": [
+      "HW-10",
+      "HW-11",
+      "UX-06"
+    ],
+    "scope": "task and evidence contract models; actual attestation not tested",
+    "observedDate": "2026-12-20"
+  },
+  {
+    "repo": "Parris-Tech-Services/AppFactory",
+    "head": "e07e92430a60e53957fad3bafc565a0018d34dfc",
+    "reviewedHead": "e07e92430a60e53957fad3bafc565a0018d34dfc",
+    "evidence": "source",
+    "path": "lib/generator/guardrails.ts",
+    "blob": "ff00bf65fab4ec9d7950f0b27a09c34391172da6",
+    "tasks": [
+      "SIG-05",
+      "UX-06"
+    ],
+    "scope": "agent ownership and approval guardrails; no runtime integration proof",
+    "observedDate": "2026-12-20"
+  },
+  {
+    "repo": "Parris-Tech-Services/AntiSlop",
+    "head": "7bd7935c6e6b89501e73f9e40d629df4114b46f0",
+    "reviewedHead": "7bd7935c6e6b89501e73f9e40d629df4114b46f0",
+    "evidence": "source",
+    "path": "integrations/catalogue.json",
+    "blob": "dce04413e472549f19a4d4542745ffecf3dce3c0",
+    "tasks": [
+      "UX-01",
+      "UX-04",
+      "UX-07"
+    ],
+    "scope": "design review catalogue; actual scoring not tested",
+    "observedDate": "2026-12-20"
+  },
+  {
+    "repo": "Parris-Tech-Services/JoshPlatform",
+    "head": "219453d343458d357979df1f1595f55a2d032ae1",
+    "reviewedHead": "219453d343458d357979df1f1595f55a2d032ae1",
+    "evidence": "source",
+    "path": "client/src/App.tsx",
+    "blob": "4d47356d211d608c48a1f87cec6824d3c0bfae9b",
+    "tasks": [
+      "UX-02",
+      "UX-03",
+      "SIG-03"
+    ],
+    "scope": "routes and mini-app shell references; runtime not tested",
+    "observedDate": "2026-12-20"
+  },
+  {
+    "repo": "Parris-Tech-Services/ParrisScan",
+    "head": "0b011127b0025d20c56ab4b5227e35ce04249b1a",
+    "reviewedHead": "0b011127b0025d20c56ab4b5227e35ce04249b1a",
+    "evidence": "source",
+    "path": "linux/test_linux.py",
+    "blob": "85e8f5aa5e5642b6c300f5f1965e3dcb255f966a",
+    "tasks": [
+      "HW-09",
+      "UX-08"
+    ],
+    "scope": "Linux scan fixture tests present; not executed in this audit",
+    "observedDate": "2026-12-20"
+  },
+  {
+    "repo": "joshualparris/JoshMemory",
+    "head": "97acdc6170827a54cf3bc16e410b8997f43bbf7b",
+    "reviewedHead": "97acdc6170827a54cf3bc16e410b8997f43bbf7b",
+    "evidence": "source",
+    "path": "joshmemory/schema.py",
+    "blob": "42c2879ae3d9166c20f6fc7814135c6edc4b7a45",
+    "tasks": [
+      "SIG-03",
+      "SIG-05",
+      "SIG-08"
+    ],
+    "scope": "SQLite schema; private runtime, data and leases not inspected",
+    "observedDate": "2026-12-20"
+  }
+]
