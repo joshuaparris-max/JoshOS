@@ -469,10 +469,8 @@ static int isolated_pair_self_test(void) {
         bp[PMM_PAGE_SIZE/8u-1u] != 0x37u) return 0;
     if (process_destroy(a) != PROCESS_OK || process_destroy(b) != PROCESS_OK)
         return 0;
-    (void)pmm_free_frame(ac);
-    (void)pmm_free_frame(as);
-    (void)pmm_free_frame(bc);
-    (void)pmm_free_frame(bs);
+    if (pmm_free_frame(ac) != PMM_OK || pmm_free_frame(as) != PMM_OK ||
+        pmm_free_frame(bc) != PMM_OK || pmm_free_frame(bs) != PMM_OK) return 0;
     if (process_live_count() != 0) return 0;
     serial_write("JOSHOS_TWO_USER_TASKS_ISOLATED_OK\n");
     return 1;
