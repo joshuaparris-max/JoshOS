@@ -181,7 +181,7 @@ uint64_t interrupts_unhandled_count(void) {
     return __atomic_load_n(&unhandled_count, __ATOMIC_RELAXED);
 }
 
-void interrupt_dispatch(uint64_t vector) {
+void interrupt_dispatch(uint64_t vector, uint64_t interrupted_cs) {
     if (vector >= IDT_ENTRIES) return;
 
     interrupt_handler_t handler = handlers[vector];
@@ -194,6 +194,10 @@ void interrupt_dispatch(uint64_t vector) {
     if (vector >= 32 && vector < 255) {
         apic_eoi();
     }
+    /* Only preempt audited userspace on the BSP, after acknowledging PIT.
+     * Kernel IRQ frames never enter the scheduler through this path. */
+    if (vector == 32u && (interrupted_cs & 3u) == 3u)
+        process_timer_preempt();
 }
 
 void interrupts_init(void) {

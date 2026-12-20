@@ -60,6 +60,9 @@ process_status_t process_get_info(
 uint32_t process_live_count(void);
 int process_self_test(void);
 int process_lifecycle_self_test(void);
+/* BSP timer IRQ, CPL3 only, after EOI. No cross-CPU or kernel preemption. */
+void process_timer_preempt(void);
+int process_preemption_self_test(void);
 const char *process_status_string(process_status_t status);
 
 #endif
