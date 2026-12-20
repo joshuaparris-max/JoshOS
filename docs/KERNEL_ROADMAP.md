@@ -222,15 +222,19 @@ USB HID is a later major milestone rather than being hidden inside “mouse supp
 
 ## K9 — Processes and threads
 
-- [ ] **UN-20261024-152-0206** kernel thread primitive;
-- [ ] **UN-20261024-152-0207** scheduler;
-- [ ] **UN-20261024-152-0208** context switching;
-- [ ] **UN-20261024-152-0209** per-thread kernel stack;
+- [x] **UN-20261024-152-0206** kernel thread primitive;
+- [x] **UN-20261024-152-0207** scheduler;
+- [x] **UN-20261024-152-0208** context switching;
+- [x] **UN-20261024-152-0209** per-thread kernel stack;
 - [ ] **UN-20261024-152-0210** process/address-space object;
-- [ ] **UN-20261024-152-0211** user-mode transition;
+- [x] **UN-20261024-152-0211** user-mode transition;
 - [ ] **UN-20261024-152-0212** process lifecycle;
 - [ ] **UN-20261024-152-0213** wait/exit;
 - [ ] **UN-20261024-152-0214** basic signals/events only if the Josh process model needs them.
+
+Verified on current main: `scheduler_create_kernel_thread()` creates kernel threads with guarded 16 KiB stacks; the cooperative scheduler and `context_switch.S` passed the boot scheduler self-test and the Phase 7 per-CPU independent-work proof ([scheduler.c](../kernel/src/scheduler.c), [context_switch.S](../kernel/src/context_switch.S), [Phase 7 CI run 50601146596](https://github.com/joshuaparris-max/JoshOS/actions/runs/50601146596)). The address-space object itself is verified by [P4.09](FULL_STACK_PROGRAMMING_PLAN.md#phase-4--virtual-memory), and Ring 3 entry, syscalls and successful exit are verified by the [ELF bootstrap CI run 50580897535](https://github.com/joshuaparris-max/JoshOS/actions/runs/50580897535).
+
+**P10.10 blocker — no process/user-task model yet.** A process object binding pid, address space, thread, exit status and owned resources does not exist. The scheduler has only kernel threads: its thread record has no address-space root, and context switching never changes CR3 or the per-task TSS `rsp0`. `JOSH_SYS_EXIT` halts the whole CPU rather than terminating the current task and scheduling another. Exception dispatch still panics for every fault, with no CPL3 containment/recovery path, and there is no task creation, wait or reap lifecycle. Therefore two isolated user tasks with scheduling, exit and fault recovery cannot be truthfully verified without implementing P10.05, P10.07 and P10.08 and changing scheduler/exception/process foundations. P10.10 remains open; no parallel process mechanism was invented.
 
 Define the process model before copying POSIX by habit.
 
