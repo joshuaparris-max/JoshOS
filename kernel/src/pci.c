@@ -25,7 +25,8 @@
 static pci_device_t devices[PCI_MAX_DEVICES];
 static uint32_t device_count;
 static pci_driver_t owners[PCI_MAX_DEVICES];
-static pci_resource_t claimed_resources[PCI_MAX_DEVICES];
+static pci_resource_t claimed_resources[PCI_MAX_DEVICES][6];
+static uint8_t quarantined[PCI_MAX_DEVICES];
 static uint8_t claimed_bars[PCI_MAX_DEVICES];
 static int truncated;
 static spinlock_t config_lock = SPINLOCK_INIT;
@@ -305,6 +306,14 @@ int pci_resource_contains(const pci_resource_t *r, uint64_t offset,
            length <= r->size - offset && r->size - 1u <= UINT64_MAX - r->base;
 }
 
+int pci_resources_overlap(const pci_resource_t *a, const pci_resource_t *b) {
+    if (!a || !b || a->is_io != b->is_io ||
+        !pci_resource_contains(a, 0, a->size) ||
+        !pci_resource_contains(b, 0, b->size)) return 0;
+    return a->base <= b->base ? b->base - a->base < a->size :
+                                a->base - b->base < b->size;
+}
+
 pci_status_t pci_resource_from_mask(const pci_device_t *device, uint8_t index,
     uint32_t mask_low, uint32_t mask_high, pci_resource_t *out) {
     if (!out) return PCI_BAD_ARGUMENT;
@@ -354,8 +363,19 @@ int pci_inventory_read(uint32_t index, pci_inventory_record_t *out) {
         .header_type = d->header_type, .matched_driver = pci_match_driver(d),
         .owner = owners[index],
         .claimed_bar = owners[index] ? claimed_bars[index] : UINT8_MAX,
-        .claim_size = claimed_resources[index].size
+        .claim_size = owners[index] ? claimed_resources[index][claimed_bars[index]].size : 0
     };
+    return 1;
+}
+
+int pci_resource_at(const pci_device_t *device, uint8_t index,
+                    pci_resource_t *out) {
+    if (!out) return 0;
+    *out = (pci_resource_t){0};
+    int i = device_index(device);
+    if (i < 0 || index >= 6u || !owners[i] ||
+        !claimed_resources[i][index].size) return 0;
+    *out = claimed_resources[i][index];
     return 1;
 }
 
@@ -364,79 +384,129 @@ static void select_config(const pci_device_t *d, uint8_t offset) {
                                                d->function, offset));
 }
 
-/* Only matched, not-yet-owned endpoints are sized. Never size an unknown
- * firmware display or a live driver BAR. Decode and DMA are temporarily
- * disabled, both BAR halves restored, then the original command restored.
- * The caller is the boot BSP, before its driver starts any DMA. */
-pci_status_t pci_claim_mmio(const pci_device_t *device, pci_driver_t driver,
-    uint8_t index, uint64_t length, pci_resource_t *out) {
+/* Size every assigned, supported endpoint BAR as one transaction. All
+ * six original BAR dwords and the command register are restored before
+ * publishing ownership. Never size unknown/firmware display or live devices.
+ * No hotplug or concurrent driver attach: the boot BSP is the sole writer. */
+static pci_status_t claim_resources(const pci_device_t *device, pci_driver_t driver,
+    uint8_t index, uint64_t length, uint8_t is_io, pci_resource_t *out) {
     if (!out) return PCI_BAD_ARGUMENT;
     *out = (pci_resource_t){0};
     int i = device_index(device);
-    if (i < 0 || driver == PCI_DRIVER_NONE ||
-        pci_match_driver(device) != driver || !length) return PCI_BAD_ARGUMENT;
+    if (i < 0 || driver == PCI_DRIVER_NONE || pci_match_driver(device) != driver ||
+        !length || index >= 6u) return PCI_BAD_ARGUMENT;
+    if (quarantined[i]) return PCI_CONFIG_RESTORE_FAILED;
     if (owners[i] != PCI_DRIVER_NONE) return PCI_ALREADY_CLAIMED;
-    pci_bar_t bar;
-    pci_status_t status = pci_decode_bar(device, index, &bar);
+    pci_bar_t primary;
+    pci_status_t status = pci_decode_bar(device, index, &primary);
     if (status != PCI_OK) return status;
-    if (bar.is_io || !bar.base) return PCI_RESOURCE_BOUNDS;
-    uint8_t offset = (uint8_t)(0x10u + index * 4u);
+    if (primary.is_io != is_io || !primary.base) return PCI_RESOURCE_BOUNDS;
+
+    pci_resource_t staged[6] = {0};
     uint64_t flags = spin_lock_irqsave(&config_lock);
-    /* The immutable discovery snapshot must still match live config. */
-    select_config(device, offset);
-    if (inl(PCI_CONFIG_DATA) != device->bars[index]) {
-        spin_unlock_irqrestore(&config_lock, flags);
-        return PCI_RESOURCE_BOUNDS;
-    }
-    if (bar.is_64bit) {
-        select_config(device, (uint8_t)(offset + 4u));
-        if (inl(PCI_CONFIG_DATA) != device->bars[index + 1u]) {
+    for (uint8_t n = 0; n < 6u; ++n) {
+        select_config(device, (uint8_t)(0x10u + n * 4u));
+        if (inl(PCI_CONFIG_DATA) != device->bars[n]) {
             spin_unlock_irqrestore(&config_lock, flags);
             return PCI_RESOURCE_BOUNDS;
         }
     }
     select_config(device, 0x04);
     uint16_t command = inw(PCI_CONFIG_DATA);
-    outw(PCI_CONFIG_DATA, command & (uint16_t)~(PCI_COMMAND_IO |
-                    PCI_COMMAND_MEMORY | PCI_COMMAND_BUS_MASTER));
+    uint16_t disabled = command & (uint16_t)~(PCI_COMMAND_IO |
+        PCI_COMMAND_MEMORY | PCI_COMMAND_BUS_MASTER);
+    outw(PCI_CONFIG_DATA, disabled);
     if (inw(PCI_CONFIG_DATA) & (PCI_COMMAND_IO | PCI_COMMAND_MEMORY |
                                PCI_COMMAND_BUS_MASTER)) {
         outw(PCI_CONFIG_DATA, command);
+        if (inw(PCI_CONFIG_DATA) != command) quarantined[i] = 1;
         spin_unlock_irqrestore(&config_lock, flags);
-        return PCI_RESOURCE_BOUNDS;
+        return quarantined[i] ? PCI_CONFIG_RESTORE_FAILED : PCI_RESOURCE_BOUNDS;
     }
-    select_config(device, offset);
-    outl(PCI_CONFIG_DATA, UINT32_MAX);
-    if (bar.is_64bit) {
-        select_config(device, (uint8_t)(offset + 4u));
+
+    for (uint8_t n = 0; n < 6u; ++n) {
+        pci_bar_t bar;
+        pci_status_t decoded = pci_decode_bar(device, n, &bar);
+        if (decoded != PCI_OK || !bar.base) continue;
+        uint8_t offset = (uint8_t)(0x10u + n * 4u);
+        select_config(device, offset);
         outl(PCI_CONFIG_DATA, UINT32_MAX);
+        if (bar.is_64bit) {
+            select_config(device, (uint8_t)(offset + 4u));
+            outl(PCI_CONFIG_DATA, UINT32_MAX);
+        }
+        select_config(device, offset);
+        uint32_t low = inl(PCI_CONFIG_DATA), high = 0;
+        if (bar.is_64bit) {
+            select_config(device, (uint8_t)(offset + 4u));
+            high = inl(PCI_CONFIG_DATA);
+            outl(PCI_CONFIG_DATA, device->bars[n + 1u]);
+        }
+        select_config(device, offset);
+        outl(PCI_CONFIG_DATA, device->bars[n]);
+        status = pci_resource_from_mask(device, n, low, high, &staged[n]);
+        if (status != PCI_OK) break;
+        if (bar.is_64bit) ++n;
     }
-    select_config(device, offset);
-    uint32_t low = inl(PCI_CONFIG_DATA), high = 0;
-    if (bar.is_64bit) {
-        select_config(device, (uint8_t)(offset + 4u));
-        high = inl(PCI_CONFIG_DATA);
-        outl(PCI_CONFIG_DATA, device->bars[index + 1u]);
+
+    /* Verify restoration independently, including the unsized BAR slots.
+     * On a broken restore, keep decode/DMA disabled and quarantine. */
+    for (uint8_t n = 0; n < 6u; ++n) {
+        select_config(device, (uint8_t)(0x10u + n * 4u));
+        if (inl(PCI_CONFIG_DATA) != device->bars[n]) quarantined[i] = 1;
     }
-    select_config(device, offset);
-    outl(PCI_CONFIG_DATA, device->bars[index]);
     select_config(device, 0x04);
-    outw(PCI_CONFIG_DATA, command);
-    spin_unlock_irqrestore(&config_lock, flags);
-    status = pci_resource_from_mask(device, index, low, high, out);
-    if (status != PCI_OK) return status;
-    if (!pci_resource_contains(out, 0, length)) {
-        *out = (pci_resource_t){0};
-        return PCI_RESOURCE_BOUNDS;
+    if (!quarantined[i]) {
+        outw(PCI_CONFIG_DATA, command);
+        if (inw(PCI_CONFIG_DATA) != command) quarantined[i] = 1;
     }
-    claimed_resources[i] = *out;
+    if (quarantined[i]) outw(PCI_CONFIG_DATA, disabled);
+    spin_unlock_irqrestore(&config_lock, flags);
+    if (quarantined[i]) return PCI_CONFIG_RESTORE_FAILED;
+    if (status != PCI_OK) return status;
+    if (!pci_resource_contains(&staged[index], 0, length))
+        return PCI_RESOURCE_BOUNDS;
+
+    /* No overlapping reservations in the same address space. The I/O port
+     * space and MMIO space are independent even at the same numeric base. */
+    for (uint8_t n = 0; n < 6u; ++n) {
+        if (!staged[n].size) continue;
+        for (uint8_t k = 0; k < n; ++k)
+            if (pci_resources_overlap(&staged[n], &staged[k]))
+                return PCI_RESOURCE_CONFLICT;
+        for (uint32_t d = 0; d < device_count; ++d) {
+            if (!owners[d]) continue;
+            for (uint8_t k = 0; k < 6u; ++k)
+                if (pci_resources_overlap(&staged[n], &claimed_resources[d][k]))
+                    return PCI_RESOURCE_CONFLICT;
+        }
+    }
+
+    for (uint8_t n = 0; n < 6u; ++n) claimed_resources[i][n] = staged[n];
     claimed_bars[i] = index;
     owners[i] = driver;
+    *out = staged[index];
     return PCI_OK;
 }
 
+pci_status_t pci_claim_mmio(const pci_device_t *device, pci_driver_t driver,
+    uint8_t index, uint64_t length, pci_resource_t *out) {
+    return claim_resources(device, driver, index, length, 0, out);
+}
+
+pci_status_t pci_claim_pio(const pci_device_t *device, pci_driver_t driver,
+    uint8_t index, uint64_t length, pci_resource_t *out) {
+    return claim_resources(device, driver, index, length, 1, out);
+}
+
 pci_status_t pci_enable_memory_busmaster(const pci_device_t *device) {
-    if (!device) return PCI_BAD_ARGUMENT;
+    int i = device_index(device);
+    if (i < 0) return PCI_BAD_ARGUMENT;
+    if (quarantined[i]) return PCI_CONFIG_RESTORE_FAILED;
+    pci_driver_t matched = pci_match_driver(device);
+    /* Legacy unmatched driver path remains until the separate NVMe lane
+     * adopts the same claim API. Current matched drivers cannot bypass it. */
+    if (matched != PCI_DRIVER_NONE && owners[i] != matched) return PCI_BAD_ARGUMENT;
     uint16_t command = pci_config_read16(
         device->bus, device->device, device->function, 0x04);
     command |= PCI_COMMAND_MEMORY | PCI_COMMAND_BUS_MASTER;
@@ -460,6 +530,8 @@ const char *pci_status_string(pci_status_t status) {
         case PCI_UNSUPPORTED_BAR: return "unsupported PCI BAR";
         case PCI_RESOURCE_BOUNDS: return "invalid PCI resource bounds";
         case PCI_ALREADY_CLAIMED: return "PCI device already claimed";
+        case PCI_RESOURCE_CONFLICT: return "overlapping PCI resources";
+        case PCI_CONFIG_RESTORE_FAILED: return "PCI configuration restore failed";
         default: return "unknown PCI error";
     }
 }

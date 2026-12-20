@@ -18,7 +18,9 @@ typedef enum {
     PCI_TABLE_FULL,
     PCI_UNSUPPORTED_BAR,
     PCI_RESOURCE_BOUNDS,
-    PCI_ALREADY_CLAIMED
+    PCI_ALREADY_CLAIMED,
+    PCI_RESOURCE_CONFLICT,
+    PCI_CONFIG_RESTORE_FAILED
 } pci_status_t;
 
 typedef struct {
@@ -130,9 +132,16 @@ pci_status_t pci_resource_from_mask(const pci_device_t *device, uint8_t index,
     uint32_t mask_low, uint32_t mask_high, pci_resource_t *out);
 int pci_resource_contains(const pci_resource_t *resource, uint64_t offset,
                           uint64_t length);
+int pci_resources_overlap(const pci_resource_t *a, const pci_resource_t *b);
+/* Copy a sized aperture from a claimed device. Unsized firmware-owned,
+ * unassigned, unsupported and continuation BARs return false. */
+int pci_resource_at(const pci_device_t *device, uint8_t index,
+                    pci_resource_t *out);
 /* BSP boot-only, before driver activation. Claim persists for this boot:
  * failures after activation are quarantined; no detach/reset/hotplug yet. */
 pci_status_t pci_claim_mmio(const pci_device_t *device, pci_driver_t driver,
+    uint8_t index, uint64_t length, pci_resource_t *out);
+pci_status_t pci_claim_pio(const pci_device_t *device, pci_driver_t driver,
     uint8_t index, uint64_t length, pci_resource_t *out);
 pci_driver_t pci_device_owner(const pci_device_t *device);
 pci_status_t pci_enable_memory_busmaster(const pci_device_t *device);

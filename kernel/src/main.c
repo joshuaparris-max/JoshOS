@@ -339,6 +339,23 @@ static __attribute__((noreturn)) void kernel_after_paging(void) {
         serial_write_hex64(record.claim_size);
         serial_write("\n");
         if (record.owner) {
+            for (uint8_t n = 0; n < 6u; ++n) {
+                pci_resource_t resource;
+                if (!pci_resource_at(pci_device_at(i), n, &resource)) continue;
+                if (!pci_resource_contains(&resource, 0, resource.size) ||
+                    pci_resource_contains(&resource, resource.size, 1))
+                    halt_forever();
+                serial_write("JOSHOS_PCI_APERTURE=");
+                serial_write_hex64(((uint64_t)record.bus << 16) |
+                                   ((uint64_t)record.device << 8) | record.function);
+                serial_write(",");
+                serial_write_hex64(n);
+                serial_write(",");
+                serial_write_hex64(resource.is_io);
+                serial_write(",");
+                serial_write_hex64(resource.size);
+                serial_write("\n");
+            }
             pci_resource_t unused;
             if (pci_claim_mmio(pci_device_at(i), (pci_driver_t)record.owner,
                                record.claimed_bar, 1, &unused) != PCI_ALREADY_CLAIMED)
