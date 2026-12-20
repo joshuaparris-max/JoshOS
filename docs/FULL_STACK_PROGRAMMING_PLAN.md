@@ -23,6 +23,8 @@ The ambition is to push the Josh-owned boundary downward over time without compr
 
 ## Native delivery order — runnable outcomes first
 
+**Verified native vertical-slice evidence (21 December 2026 AEDT):** [PR #93](https://github.com/joshuaparris-max/JoshOS/pull/93) and [PR #95](https://github.com/joshuaparris-max/JoshOS/pull/95) merged after full native CI; isolated native init, shell, bounded VFS handles, blocking input/IPC, child launch/reap and supervised restart, and a separately compiled compositor with two native clients now run in QEMU. Actual framebuffer tests verify focus, movement, independent updates and disconnect. The session uses bounded BSP integer-only preemption; general SMP scheduling, floating-point context, file-backed executable launch, persistent user workspace, general compositor controls and physical hardware acceptance remain open. [Exact acceptance run](https://github.com/joshuaparris-max/JoshOS/actions/runs/50687299530). Product Safe Graphics, automatic fallback and local diagnostic export are merged in [PR #67](https://github.com/joshuaparris-max/JoshOS/pull/67), with [post-merge VM acceptance](https://github.com/joshuaparris-max/JoshOS/actions/runs/50686066610); the offline T61 is not physically verified.
+
 **Next deliverable: a small, independent native userspace system, not a larger set of green phase boxes.** The 38-phase checklist below is an evidence index, not execution order or an estimate of remaining effort. Preserve completed work; allow a proven design to be replaced and reopen affected evidence when a regression invalidates it.
 
 | Order | Outcome and exit test | Existing scope |
@@ -44,7 +46,7 @@ The ambition is to push the Josh-owned boundary downward over time without compr
 
 ## Progress checklist — all 38 phases (evidence index)
 
-**Evidence checkpoint: 20 December 2026.** **10/38 phases fully checked; 181/465 phase subtasks checked.** These are task counts, not percentages of engineering effort. Phase boxes now close only when every listed required subtask is checked; earlier first-milestone successes remain recorded in their nested tasks (including phases 1 and 11). Checked subtasks retain the detailed roadmap's recorded status or cite verified evidence. Unchecked includes partial, not yet implemented, and not yet reconciled; it does not imply that no code exists. Existing original task IDs are preserved; Pn.xx are stable master checklist references, not new duplicate engineering work. Use the linked source roadmaps for detailed requirements; their old checkboxes are historical snapshots, not independent live ledgers. Generate this index's derived counts from its task rows. Physical validation is separate from QEMU. Phase 37 is optional. Product and integration gates below are separate and are not included in the phase subtask count.
+**Evidence checkpoint: 21 December 2026.** **10/38 phases fully checked; 186/465 phase subtasks checked.** These are task counts, not percentages of engineering effort. Phase boxes now close only when every listed required subtask is checked; earlier first-milestone successes remain recorded in their nested tasks (including phases 1 and 11). Checked subtasks retain the detailed roadmap's recorded status or cite verified evidence. Unchecked includes partial, not yet implemented, and not yet reconciled; it does not imply that no code exists. Existing original task IDs are preserved; Pn.xx are stable master checklist references, not new duplicate engineering work. Use the linked source roadmaps for detailed requirements; their old checkboxes are historical snapshots, not independent live ledgers. Generate this index's derived counts from its task rows. Physical validation is separate from QEMU. Phase 37 is optional. Product and integration gates below are separate and are not included in the phase subtask count.
 
 ### Contracts and boot
 
@@ -196,9 +198,9 @@ The ambition is to push the Josh-owned boundary downward over time without compr
   - [ ] **P10.09** — **UN-20261024-152-0214** basic signals/events only if the Josh process model needs them.
   - [x] **P10.10** — Run two isolated native tasks with distinct address spaces, scheduling, exit and fault recovery. — Two READY Ring 3 tasks with independent frames at identical user virtual addresses, contained fault and successful exit/reap, blocked wait/wake, and bounded BSP timer preemption against a non-yielding task ([main CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50618778932)); general SMP scheduling remains open.
 - [ ] **Phase 11 — User/kernel boundary:** Ring 3 + syscall ABI. First native ELF64 Ring 3 program, syscall and successful exit verified: [merged ELF bootstrap PR #33](https://github.com/joshuaparris-max/JoshOS/pull/33), [native post-merge CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50580897535). General ELF loader and full ABI are not complete. **Detailed tasks:** [Kernel K10](KERNEL_ROADMAP.md), [Kernel K11](KERNEL_ROADMAP.md). **First milestone verified; remaining phase-level tasks are tracked below.**
-  - **Subtasks: 3/8 checked.** Source: [Kernel roadmap](KERNEL_ROADMAP.md) K10.
+  - **Subtasks: 4/8 checked.** Source: [Kernel roadmap](KERNEL_ROADMAP.md) K10.
   - [x] **P11.01** — Execute first native ELF64 Ring 3 bootstrap with validated page permissions, syscall and successful exit — [native CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50580897535)
-  - [ ] **P11.02** — **UN-20261024-152-0222** explicit syscall numbering/versioning.
+  - [x] **P11.02** — **UN-20261024-152-0222** explicit syscall numbering/versioning. — Explicit ABI 0.5 version and numbered shared native definitions; prior PCI numbers preserved. Experimental, not a stable public ABI. [native compositor/session CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50687299530)
   - [ ] **P11.03** — **UN-20261024-152-0223** argument validation.
   - [x] **P11.04** — **UN-20261024-152-0224** user-pointer validation/copy helpers. — Shared bounded copy-in/out, whole-range validation and kernel bounce buffers for the existing non-preemptible syscall/mapping contract; negative Ring 3 tests include invalid, overflowing, read-only and cross-page buffers ([main CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50618241588)). Concurrent mapping pinning remains future work.
   - [ ] **P11.05** — **UN-20261024-152-0225** stable error model.
@@ -209,17 +211,17 @@ The ambition is to push the Josh-owned boundary downward over time without compr
 ### Native userspace and desktop
 
 - [ ] **Phase 12 — Init/services:** Josh init + logging/service supervisor. Bounded in-memory static ELF64 multi-segment loading with rollback is verified. General executable launch, native init, service supervisor and logging remain. **Detailed tasks:** [Kernel K11](KERNEL_ROADMAP.md).
-  - **Subtasks: 2/10 checked.** Source: [Kernel roadmap](KERNEL_ROADMAP.md) K11.
+  - **Subtasks: 4/10 checked.** Source: [Kernel roadmap](KERNEL_ROADMAP.md) K11.
   - [x] **P12.01** — Single-page ELF bootstrap verified; not a general executable loader — [native CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50580897535)
   - [ ] **P12.02** — **UN-20261024-152-0236** executable loader. — Bounded static ET_EXEC image loading now verified by P12.09; general runtime/file-backed executable launch remains open.
-  - [ ] **P12.03** — **UN-20261024-152-0237** first userspace init.
-  - [ ] **P12.04** — **UN-20261024-152-0238** service supervisor.
+  - [x] **P12.03** — **UN-20261024-152-0237** first userspace init. — Independently compiled CPL3 init launches and waits for native shell. [PR #93](https://github.com/joshuaparris-max/JoshOS/pull/93); [native compositor/session CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50687299530)
+  - [ ] **P12.04** — **UN-20261024-152-0238** service supervisor. — Initial shell restart supervision proven; general service dependency and policy management remain open. [native compositor/session CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50687299530)
   - [ ] **P12.05** — **UN-20261024-152-0239** logging service.
-  - [ ] **P12.06** — **UN-20261024-152-0240** shell moved out of the kernel.
+  - [ ] **P12.06** — **UN-20261024-152-0240** shell moved out of the kernel. — Interactive shell is a separate native ELF in the opt-in native session ISO; default kernel diagnostic shell has not been removed. [native compositor/session CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50687299530)
   - [ ] **P12.07** — **UN-20261024-152-0241** session service.
   - [ ] **P12.08** — **UN-20261024-152-0242** recovery/rescue target.
   - [x] **P12.09** — Map multiple ELF PT_LOAD segments with correct page permissions, BSS, guarded stack and failure cleanup. — Two independently loaded static ELF64 images, RX code, RW/NX data and zeroed BSS, unmapped stack guard, forced partial-allocation rollback and full reap/reclamation verified ([exact kernel CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50619098815)). Bounded BSP-only in-memory loading, not a filesystem/runtime loader.
-  - [ ] **P12.10** — Launch native init from a validated image and verify service startup, supervision and failure handling.
+  - [x] **P12.10** — Launch native init from a validated image and verify service startup, supervision and failure handling. — Validated embedded native init starts shell, supervises failure/restart and reaps children; successful and failing child programs exercised. [native compositor/session CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50687299530)
 - [ ] **Phase 13 — Storage:** QEMU block driver + partitions + filesystem. Partial — block API, PCI storage discovery, AHCI driver/runtime, partition parsing, VFS/mounts, caching, flush semantics and the persistent cross-reboot file proof are verified; NVMe I/O and the filesystem decision remain. **Detailed tasks:** [Kernel K12](KERNEL_ROADMAP.md).
   - **Subtasks: 10/12 checked.** Source: [Kernel roadmap](KERNEL_ROADMAP.md) K12.
   - [x] **P13.01** — **UN-20261024-152-0252** block-device API. — block tests in [native CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50598323835)
@@ -235,8 +237,8 @@ The ambition is to push the Josh-owned boundary downward over time without compr
   - [x] **P13.11** — **UN-20261024-152-0262** write ordering and flush semantics. — cache flush tests and AHCI FLUSH/readback markers
   - [x] **P13.12** — Create, edit and read back a native file across a VM reboot on a disposable disk; verify corruption and flush behavior. — PFS create/write/flush/readback and corruption detection across a real reboot on one disposable AHCI image; the root cause was writing to tmpfs `/phase13.dat` instead of `/persist/phase13.dat`. Evidence: [native CI run 50604430207](https://github.com/joshuaparris-max/JoshOS/actions/runs/50604430207), PR #49. PFS is a minimal flat store; no general hierarchical FS is claimed.
 - [ ] **Phase 14 — Files/security model:** Handles + capabilities/permissions. Native file handles, permissions, capability isolation and negative tests remain. **Detailed tasks:** [Kernel K13](KERNEL_ROADMAP.md), [Kernel K19](KERNEL_ROADMAP.md).
-  - **Subtasks: 0/16 checked.** Source: [Kernel roadmap](KERNEL_ROADMAP.md) K13, K19.
-  - [ ] **P14.01** — **UN-20261024-152-0270** file/object handles.
+  - **Subtasks: 1/16 checked.** Source: [Kernel roadmap](KERNEL_ROADMAP.md) K13, K19.
+  - [x] **P14.01** — **UN-20261024-152-0270** file/object handles. — Process-owned file/object tokens, rights attenuation, scoped RAM VFS, duplicate/final-close semantics, denied stale and foreign tokens. [native compositor/session CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50687299530)
   - [ ] **P14.02** — **UN-20261024-152-0271** directory iteration.
   - [ ] **P14.03** — **UN-20261024-152-0272** metadata model.
   - [ ] **P14.04** — **UN-20261024-152-0273** permissions/capabilities.
@@ -262,12 +264,12 @@ The ambition is to push the Josh-owned boundary downward over time without compr
   - [ ] **P15.06** — **UN-20261024-152-0346** multi-monitor model.
   - [ ] **P15.07** — **UN-20261024-152-0347** GPU acceleration only after the software path is stable.
 - [ ] **Phase 16 — Native compositor:** Move Josh Window System out of the browser prototype. Native multi-process compositor still requires end-to-end evidence. **Detailed tasks:** [Kernel K16](KERNEL_ROADMAP.md), [Product roadmap](product/ROADMAP.md).
-  - **Subtasks: 0/5 checked.** Source: [Kernel roadmap](KERNEL_ROADMAP.md) K16; [Product experience roadmap](product/OS_EXPERIENCE_ROADMAP.md) P6/P14.
-  - [ ] **P16.01** — Define native compositor IPC and surface lifecycle, referencing Phase 15 buffer contracts.
-  - [ ] **P16.02** — Move window creation, focus, stacking and clipping outside the kernel into a real compositor service.
-  - [ ] **P16.03** — Implement move, resize, minimise, maximise and snap for independent native process windows.
-  - [ ] **P16.04** — Route keyboard and pointer events with focus isolation; handle client disconnect and redraw.
-  - [ ] **P16.05** — Verify two native clients submit buffers and render in separate movable windows without Chromium or Linux.
+  - **Subtasks: 1/5 checked.** Source: [Kernel roadmap](KERNEL_ROADMAP.md) K16; [Product experience roadmap](product/OS_EXPERIENCE_ROADMAP.md) P6/P14.
+  - [ ] **P16.01** — Define native compositor IPC and surface lifecycle, referencing Phase 15 buffer contracts. — Bounded parent/child IPC, authenticated sender and copied client tile lifecycle verified; general surface/buffer contracts remain open. [PR #95](https://github.com/joshuaparris-max/JoshOS/pull/95)
+  - [ ] **P16.02** — Move window creation, focus, stacking and clipping outside the kernel into a real compositor service. — Independent userspace compositor controls two clients, focus and positions; general stacking/clipping lifecycle remains open. [native compositor/session CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50687299530)
+  - [ ] **P16.03** — Implement move, resize, minimise, maximise and snap for independent native process windows. — Keyboard-controlled movement and close verified; resizing, minimise, maximise and snap remain open. [native compositor/session CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50687299530)
+  - [ ] **P16.04** — Route keyboard and pointer events with focus isolation; handle client disconnect and redraw. — Focused keyboard input, independent update and disconnect/redraw verified; pointer routing remains open. [native compositor/session CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50687299530)
+  - [x] **P16.05** — Verify two native clients submit buffers and render in separate movable windows without Chromium or Linux. — Two separately compiled native clients submit pixels through IPC; QEMU framebuffer assertions verify focus, independent updates, movement, disconnect and continued interaction without Linux or Chromium. [native compositor/session CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50687299530)
 - [ ] **Phase 17 — Native desktop:** Dock, launcher, settings, notifications. Native desktop remains distinct from the working Linux-backed desktop. **Detailed tasks:** [Product roadmap](product/ROADMAP.md), [Power-on-to-desktop roadmap](POWER_ON_TO_DESKTOP_ROADMAP.md).
   - **Subtasks: 0/17 checked.** Source: [Product experience roadmap](product/OS_EXPERIENCE_ROADMAP.md) P4–P8.
   - [ ] **P17.01** — **UN-20261024-154-0165** canonical App model. (native implementation)
