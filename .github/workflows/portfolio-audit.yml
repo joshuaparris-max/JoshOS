@@ -1,0 +1,25 @@
+name: Portfolio reuse planner tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/portfolio-audit.mjs'
+      - '.github/workflows/portfolio-audit.yml'
+  pull_request:
+    paths:
+      - 'tools/portfolio-audit.mjs'
+      - '.github/workflows/portfolio-audit.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - run: node --check tools/portfolio-audit.mjs
+      - run: node tools/portfolio-audit.mjs --self-test
