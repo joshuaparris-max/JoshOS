@@ -15,6 +15,7 @@
 #include "interrupts.h"
 #include "keyboard.h"
 #include "net.h"
+#include "net_stack.h"
 #include "pmm.h"
 #include "paging.h"
 #include "panic.h"
@@ -112,6 +113,66 @@ static __attribute__((noinline)) void fault_test_caller(void) {
 }
 #endif
 
+#ifdef JOSHOS_NET_TEST
+static const uint8_t net_test_ip[4] = {10, 0, 2, 15};
+static const uint8_t net_test_netmask[4] = {255, 255, 255, 0};
+static const uint8_t net_test_gateway[4] = {10, 0, 2, 2};
+
+static int net_wait_for_arp(const uint8_t ip[4],
+                            uint8_t mac[6],
+                            uint64_t timeout_ms) {
+    uint64_t start = timer_now_ns();
+    uint64_t timeout = timeout_ms * UINT64_C(1000000);
+    for (;;) {
+        e1000_poll();
+        net_stack_status_t status = net_stack_arp_lookup(ip, mac);
+        if (status == NET_STACK_OK) return 1;
+        if (status != NET_STACK_ARP_PENDING &&
+            status != NET_STACK_NOT_FOUND) {
+            return 0;
+        }
+        if (timer_now_ns() - start >= timeout) return 0;
+        if (!timer_sleep_ms(1)) return 0;
+    }
+}
+
+static int net_wait_for_icmp_reply(uint64_t timeout_ms) {
+    uint64_t start = timer_now_ns();
+    uint64_t timeout = timeout_ms * UINT64_C(1000000);
+    for (;;) {
+        e1000_poll();
+        if (net_stack_icmp_reply_received()) return 1;
+        if (timer_now_ns() - start >= timeout) return 0;
+        if (!timer_sleep_ms(1)) return 0;
+    }
+}
+
+static void net_live_arp_icmp_test(void) {
+    uint8_t gateway_mac[6];
+
+    if (net_stack_arp_request(net_test_gateway) != NET_STACK_OK) {
+        serial_write("JOSHOS_ERROR_NET_ARP_REQUEST\n");
+        return;
+    }
+    if (!net_wait_for_arp(net_test_gateway, gateway_mac, 1000u)) {
+        serial_write("JOSHOS_ERROR_NET_ARP_TIMEOUT\n");
+        return;
+    }
+    serial_write("JOSHOS_NET_ARP_OK\n");
+
+    if (net_stack_icmp_echo(
+            net_test_gateway, 0x4a53u, 1u, "josh", 4u) != NET_STACK_OK) {
+        serial_write("JOSHOS_ERROR_NET_ICMP_SEND\n");
+        return;
+    }
+    if (!net_wait_for_icmp_reply(1000u)) {
+        serial_write("JOSHOS_ERROR_NET_ICMP_TIMEOUT\n");
+        return;
+    }
+    serial_write("JOSHOS_NET_ICMP_OK\n");
+}
+#endif
+
 static __attribute__((noreturn)) void kernel_after_paging(void) {
     if ((cpu_read_cr3() & UINT64_C(0x000ffffffffff000)) !=
         paging_current_root()) {
@@ -177,14 +238,34 @@ static __attribute__((noreturn)) void kernel_after_paging(void) {
     serial_write("JOSHOS_STORAGE_RUNTIME_OK\n");
 
     uint32_t net_device_id = 0;
+#ifdef JOSHOS_NET_TEST
+    int e1000_ready = 0;
+#endif
     e1000_status_t e1000_status = e1000_init(&net_device_id);
-    if (e1000_status != E1000_OK) {
+    if (e1000_status == E1000_OK) {
+#ifdef JOSHOS_NET_TEST
+        e1000_ready = 1;
+#endif
+        serial_write("JOSHOS_E1000_OK\n");
+#ifdef JOSHOS_NET_TEST
+        net_stack_init();
+        const uint8_t *net_mac = e1000_mac_address();
+        if (!net_mac || net_stack_configure(
+                net_device_id, net_mac, net_test_ip,
+                net_test_netmask, net_test_gateway) != NET_STACK_OK) {
+            serial_write("JOSHOS_ERROR_NET_INTERFACE\n");
+        } else {
+            serial_write("JOSHOS_NET_INTERFACE_OK\n");
+        }
+#endif
+    } else if (e1000_status == E1000_NOT_FOUND) {
+        serial_write("JOSHOS_E1000_ABSENT\n");
+    } else {
         serial_write("JOSHOS_ERROR_E1000_INIT\n");
         serial_write(e1000_status_string(e1000_status));
         serial_write("\n");
         halt_forever();
     }
-    serial_write("JOSHOS_E1000_OK\n");
 
     acpi_status_t acpi_status =
         acpi_kernel_discover(&boot_context, &platform_info);
@@ -273,6 +354,10 @@ static __attribute__((noreturn)) void kernel_after_paging(void) {
     }
     serial_write("JOSHOS_IPI_OK\n");
     serial_write("JOSHOS_INTERRUPT_INPUT_READY\n");
+
+#ifdef JOSHOS_NET_TEST
+    if (e1000_ready) net_live_arp_icmp_test();
+#endif
 
     serial_write("JOSHOS_BOOT_OK\n");
 

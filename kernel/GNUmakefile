@@ -73,6 +73,7 @@ HOST_TEST_CPU := obj-host/test_cpu
 HOST_TEST_HEAP := obj-host/test_heap
 HOST_TEST_NET := obj-host/test_net_proto
 HOST_TEST_NETDEV := obj-host/test_net
+HOST_TEST_NET_STACK := obj-host/test_net_stack
 HOST_TEST_SPINLOCK := obj-host/test_spinlock
 HOST_TEST_ACPI := obj-host/test_acpi
 HOST_TEST_APIC_ROUTE := obj-host/test_apic_route
@@ -84,7 +85,7 @@ HOST_TEST_KEYBOARD := obj-host/test_keyboard_decode
 HOST_TEST_SMP := obj-host/test_smp_topology
 HOST_TEST_STORAGE := obj-host/test_storage
 HOST_TEST_VFS := obj-host/test_vfs
-HOST_TESTS := $(HOST_TEST_PANIC) $(HOST_TEST_BOOT) $(HOST_TEST_PMM) $(HOST_TEST_CPU) $(HOST_TEST_HEAP) $(HOST_TEST_NET) $(HOST_TEST_NETDEV) $(HOST_TEST_SPINLOCK) $(HOST_TEST_ACPI) $(HOST_TEST_APIC_ROUTE) $(HOST_TEST_PCI) $(HOST_TEST_INPUT) $(HOST_TEST_TIMER) $(HOST_TEST_KEYBOARD) $(HOST_TEST_SMP) $(HOST_TEST_STORAGE) $(HOST_TEST_VFS) $(HOST_TEST_USER_ELF)
+HOST_TESTS := $(HOST_TEST_PANIC) $(HOST_TEST_BOOT) $(HOST_TEST_PMM) $(HOST_TEST_CPU) $(HOST_TEST_HEAP) $(HOST_TEST_NET) $(HOST_TEST_NETDEV) $(HOST_TEST_NET_STACK) $(HOST_TEST_SPINLOCK) $(HOST_TEST_ACPI) $(HOST_TEST_APIC_ROUTE) $(HOST_TEST_PCI) $(HOST_TEST_INPUT) $(HOST_TEST_TIMER) $(HOST_TEST_KEYBOARD) $(HOST_TEST_SMP) $(HOST_TEST_STORAGE) $(HOST_TEST_VFS) $(HOST_TEST_USER_ELF)
 
 .PHONY: all clean distclean host-tests FORCE
 all: bin/$(OUTPUT)
@@ -139,6 +140,10 @@ $(HOST_TEST_NET): tests/test_net_proto.c src/net_proto.c src/net_proto.h
 $(HOST_TEST_NETDEV): tests/test_net.c src/net.c src/net.h
 	mkdir -p $(dir $@)
 	$(HOSTCC) $(HOST_CFLAGS) -I src tests/test_net.c src/net.c -o $@
+
+$(HOST_TEST_NET_STACK): tests/test_net_stack.c src/net.c src/net.h src/net_proto.c src/net_proto.h src/net_stack.c src/net_stack.h
+	mkdir -p $(dir $@)
+	$(HOSTCC) $(HOST_CFLAGS) -I src tests/test_net_stack.c src/net.c src/net_proto.c src/net_stack.c -o $@
 
 $(HOST_TEST_SPINLOCK): tests/test_spinlock.c src/spinlock.h
 	mkdir -p $(dir $@)
@@ -196,6 +201,7 @@ host-tests: $(HOST_TESTS)
 	$(HOST_TEST_HEAP)
 	$(HOST_TEST_NET)
 	$(HOST_TEST_NETDEV)
+	$(HOST_TEST_NET_STACK)
 	$(HOST_TEST_SPINLOCK)
 	$(HOST_TEST_ACPI)
 	$(HOST_TEST_APIC_ROUTE)
