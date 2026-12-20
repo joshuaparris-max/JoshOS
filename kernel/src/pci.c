@@ -25,6 +25,9 @@
 static pci_device_t devices[PCI_MAX_DEVICES];
 static uint32_t device_count;
 static pci_driver_t owners[PCI_MAX_DEVICES];
+static pci_resource_t claimed_resources[PCI_MAX_DEVICES];
+static uint8_t claimed_bars[PCI_MAX_DEVICES];
+static int truncated;
 static spinlock_t config_lock = SPINLOCK_INIT;
 static int initialized;
 
@@ -212,6 +215,7 @@ void pci_init(void) {
     };
     pci_scan_summary_t summary;
     (void)pci_scan(&access, &summary, append_visitor, 0);
+    truncated = summary.device_count > PCI_MAX_DEVICES;
 }
 
 uint32_t pci_device_count(void) {
@@ -337,6 +341,24 @@ pci_driver_t pci_device_owner(const pci_device_t *device) {
     return i < 0 ? PCI_DRIVER_NONE : owners[i];
 }
 
+int pci_inventory_truncated(void) { return truncated; }
+
+int pci_inventory_read(uint32_t index, pci_inventory_record_t *out) {
+    if (!out || index >= device_count) return 0;
+    const pci_device_t *d = &devices[index];
+    *out = (pci_inventory_record_t){
+        .vendor_id = d->vendor_id, .device_id = d->device_id,
+        .bus = d->bus, .device = d->device, .function = d->function,
+        .revision = d->revision, .class_code = d->class_code,
+        .subclass = d->subclass, .prog_if = d->prog_if,
+        .header_type = d->header_type, .matched_driver = pci_match_driver(d),
+        .owner = owners[index],
+        .claimed_bar = owners[index] ? claimed_bars[index] : UINT8_MAX,
+        .claim_size = claimed_resources[index].size
+    };
+    return 1;
+}
+
 static void select_config(const pci_device_t *d, uint8_t offset) {
     outl(PCI_CONFIG_ADDRESS, pci_config_address(d->bus, d->device,
                                                d->function, offset));
@@ -360,6 +382,19 @@ pci_status_t pci_claim_mmio(const pci_device_t *device, pci_driver_t driver,
     if (bar.is_io || !bar.base) return PCI_RESOURCE_BOUNDS;
     uint8_t offset = (uint8_t)(0x10u + index * 4u);
     uint64_t flags = spin_lock_irqsave(&config_lock);
+    /* The immutable discovery snapshot must still match live config. */
+    select_config(device, offset);
+    if (inl(PCI_CONFIG_DATA) != device->bars[index]) {
+        spin_unlock_irqrestore(&config_lock, flags);
+        return PCI_RESOURCE_BOUNDS;
+    }
+    if (bar.is_64bit) {
+        select_config(device, (uint8_t)(offset + 4u));
+        if (inl(PCI_CONFIG_DATA) != device->bars[index + 1u]) {
+            spin_unlock_irqrestore(&config_lock, flags);
+            return PCI_RESOURCE_BOUNDS;
+        }
+    }
     select_config(device, 0x04);
     uint16_t command = inw(PCI_CONFIG_DATA);
     outw(PCI_CONFIG_DATA, command & (uint16_t)~(PCI_COMMAND_IO |
@@ -394,6 +429,8 @@ pci_status_t pci_claim_mmio(const pci_device_t *device, pci_driver_t driver,
         *out = (pci_resource_t){0};
         return PCI_RESOURCE_BOUNDS;
     }
+    claimed_resources[i] = *out;
+    claimed_bars[i] = index;
     owners[i] = driver;
     return PCI_OK;
 }

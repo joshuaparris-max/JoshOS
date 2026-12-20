@@ -110,6 +110,21 @@ const pci_device_t *pci_find_class(uint8_t class_code, uint8_t subclass,
                                    uint32_t start_index);
 pci_status_t pci_decode_bar(const pci_device_t *device, uint8_t index,
                             pci_bar_t *bar);
+/* Stable 24-byte userspace record. No physical address or kernel pointer.
+ * BDF uniquely identifies a function in the boot-time segment-0 inventory.
+ * claim_size is zero for unclaimed/unsized resources. */
+typedef struct {
+    uint16_t vendor_id, device_id;
+    uint8_t bus, device, function, revision;
+    uint8_t class_code, subclass, prog_if, header_type;
+    uint8_t matched_driver, owner, claimed_bar, reserved;
+    uint64_t claim_size;
+} pci_inventory_record_t;
+_Static_assert(sizeof(pci_inventory_record_t) == 24, "PCI inventory ABI");
+_Static_assert(__builtin_offsetof(pci_inventory_record_t, claim_size) == 16,
+               "PCI inventory size offset");
+int pci_inventory_read(uint32_t index, pci_inventory_record_t *out);
+int pci_inventory_truncated(void);
 pci_driver_t pci_match_driver(const pci_device_t *device);
 pci_status_t pci_resource_from_mask(const pci_device_t *device, uint8_t index,
     uint32_t mask_low, uint32_t mask_high, pci_resource_t *out);

@@ -329,7 +329,7 @@ static int init_port(const boot_context_t *boot, uint32_t cap,
     return block_register(&disk->block, 0) == BLOCK_OK;
 }
 
-ahci_status_t ahci_probe(const boot_context_t *boot) {
+static ahci_status_t ahci_probe_once(const boot_context_t *boot) {
     if (!boot) return AHCI_BAD_ARGUMENT;
     disk_count = 0;
     int controller_found = 0;
@@ -341,7 +341,7 @@ ahci_status_t ahci_probe(const boot_context_t *boot) {
 
         pci_resource_t abar_bar;
         if (pci_claim_mmio(device, PCI_DRIVER_AHCI, 5, offsetof(hba_mem_t, ports),
-                           &abar_bar) != PCI_OK) continue;
+                           &abar_bar) != PCI_OK) return AHCI_MMIO_ERROR;
         if (pci_enable_memory_busmaster(device) != PCI_OK) return AHCI_IO_ERROR;
 
         void *mapped = paging_map_mmio(abar_bar.base, abar_bar.size < sizeof(hba_mem_t) ?
@@ -365,6 +365,17 @@ ahci_status_t ahci_probe(const boot_context_t *boot) {
     if (!controller_found) return AHCI_NO_CONTROLLER;
     if (disk_count == 0) return AHCI_NO_DISK;
     return AHCI_OK;
+}
+
+ahci_status_t ahci_probe(const boot_context_t *boot) {
+    static int attempted;
+    static ahci_status_t result;
+    if (!boot) return AHCI_BAD_ARGUMENT;
+    if (!attempted) {
+        attempted = 1;
+        result = ahci_probe_once(boot);
+    }
+    return result;
 }
 
 uint32_t ahci_disk_count(void) {
