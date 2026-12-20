@@ -181,12 +181,14 @@ GitHub Actions run `35407321192` required `JOSHOS_SMP_MULTICPU_OK`, `JOSHOS_PERC
 
 ## K7 — Device discovery and driver framework
 
-- [ ] **UN-20261024-152-0177** PCI/PCIe enumeration;
-- [ ] **UN-20261024-152-0178** BAR parsing;
+- [x] **UN-20261024-152-0177** PCI/PCIe enumeration — [native PCI CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50598077646);
+- [x] **UN-20261024-152-0178** BAR parsing — BAR-decode tests in the same run;
 - [ ] **UN-20261024-152-0179** MMIO/PIO resource model;
-- [ ] **UN-20261024-152-0180** device/driver matching;
+- [x] **UN-20261024-152-0180** device/driver matching — e1000/AHCI PCI matching in [native storage CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50598323835);
 - [ ] **UN-20261024-152-0181** structured device tree/inventory exposed to userspace later;
 - [ ] **UN-20261024-152-0182** clear ownership/lifetime rules.
+
+Evidence: enumeration, BAR parsing and matching are covered by the native PCI build and the e1000/AHCI QEMU tests. The full resource model, userspace inventory and ownership rules remain.
 
 First drivers should be chosen for testability and usefulness, not novelty.
 
@@ -257,17 +259,19 @@ The graphical shell currently in the kernel should become a test/demo path once 
 
 Start with a clean block-device boundary.
 
-- [ ] **UN-20261024-152-0252** block-device API;
-- [ ] **UN-20261024-152-0253** PCI storage discovery;
-- [ ] **UN-20261024-152-0254** one QEMU-friendly storage driver;
-- [ ] **UN-20261024-152-0255** AHCI;
+- [x] **UN-20261024-152-0252** block-device API;
+- [x] **UN-20261024-152-0253** PCI storage discovery;
+- [x] **UN-20261024-152-0254** one QEMU-friendly storage driver;
+- [x] **UN-20261024-152-0255** AHCI;
 - [ ] **UN-20261024-152-0256** NVMe;
-- [ ] **UN-20261024-152-0257** partition parsing;
+- [x] **UN-20261024-152-0257** partition parsing;
 - [ ] **UN-20261024-152-0258** filesystem decision;
-- [ ] **UN-20261024-152-0259** VFS;
-- [ ] **UN-20261024-152-0260** mounts;
-- [ ] **UN-20261024-152-0261** caching;
-- [ ] **UN-20261024-152-0262** write ordering and flush semantics.
+- [x] **UN-20261024-152-0259** VFS;
+- [x] **UN-20261024-152-0260** mounts;
+- [x] **UN-20261024-152-0261** caching;
+- [x] **UN-20261024-152-0262** write ordering and flush semantics.
+
+Evidence: host tests and the AHCI read/write/FLUSH/readback QEMU smoke in [native main CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50598323835). NVMe I/O, the filesystem decision and the persistent cross-reboot file proof remain.
 
 Data integrity outranks filesystem feature count.
 
