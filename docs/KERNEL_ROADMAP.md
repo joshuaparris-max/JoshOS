@@ -112,12 +112,16 @@ JoshOS CI run `35395723343` booted through Limine with the allocator and the fir
 - [x] framebuffer mapping;
 - [x] MMIO mapping API;
 - [x] temporary mapping mechanism;
-- [ ] **UN-20261024-152-0108** guard pages around critical stacks;
-- [ ] **UN-20261024-152-0109** address-space abstraction for future processes.
+- [x] **UN-20261024-152-0108** guard pages around critical stacks;
+- [x] **UN-20261024-152-0109** address-space abstraction for future processes.
 
 The kernel now allocates its own x86-64 page-table hierarchy from the PMM, switches CR3, and verifies that it is executing on the Josh-owned root. The higher-half kernel maps text read-only/executable, rodata read-only/NX, and data/BSS read-write/NX. The physical direct map is NX, the framebuffer is mapped read-write/NX with cache-disabling flags, and dedicated MMIO plus one-page temporary mapping APIs exist for devices and firmware-table access.
 
-The paging-transition stack has unmapped guard pages and is checked at runtime, but the broader roadmap item remains open until other critical kernel stacks such as exception/per-thread stacks receive the same treatment. `paging_address_space_t` currently names the kernel root only; that is not yet a sufficient process address-space lifecycle abstraction, so that item also remains open.
+The paging-transition stack retains its unmapped guard pages. The bounded kernel stack arena now maps supervisor-only RW/NX stack pages between two unmapped virtual guards; the active double-fault IST, scheduler thread stacks, per-CPU stack allocations and Ring 3 kernel-entry stack use it. Every allocation checks the guard and stack mappings; dead scheduler slots reuse their kernel-lifetime stacks.
+
+The user address-space API now tracks live roots, inherits shared supervisor mappings without promoting them to user access, rejects W+X, and reclaims private page-table frames for inactive roots while leaving caller-owned mapped leaf frames intact. The live test creates two distinct roots, maps the same virtual address to separate physical frames with different permissions, checks inaccessible ranges and rejected mappings, destroys one without disrupting the other, and checks that PMM frame accounting returns to baseline. This is a bounded single-core lifecycle; general process scheduling, SMP safety and physical validation remain separate.
+
+[PR #52](https://github.com/joshuaparris-max/JoshOS/pull/52) merged these changes. [Post-merge native CI run 50599553422](https://github.com/joshuaparris-max/JoshOS/actions/runs/50599553422) passed host tests, native ISO boot (including JOSHOS_ADDRESS_SPACE_LIFECYCLE_OK), storage, networking, keyboard, exception faults and Ring 3 syscall smoke (including JOSHOS_GUARDED_USER_KERNEL_STACK_OK).
 
 GitHub Actions run `35407321192` verified CR3 ownership and the RX/RO/RW/NX/framebuffer/guard invariants in QEMU before continuing to `JOSHOS_BOOT_OK`.
 

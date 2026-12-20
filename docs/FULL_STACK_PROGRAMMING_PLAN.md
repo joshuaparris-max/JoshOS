@@ -23,7 +23,7 @@ The ambition is to push the Josh-owned boundary downward over time without compr
 
 ## Progress checklist — all 38 phases
 
-**Evidence checkpoint: 20 December 2026.** **6/38 phases fully checked; 146/465 phase subtasks checked.** These are task counts, not percentages of engineering effort. Phase boxes now close only when every listed required subtask is checked; earlier first-milestone successes remain recorded in their nested tasks (including phases 1 and 11). Checked subtasks retain the detailed roadmap's recorded status or cite verified evidence. Unchecked includes partial, not yet implemented, and not yet reconciled; it does not imply that no code exists. Existing original task IDs are preserved; Pn.xx are stable master checklist references, not new duplicate engineering work. Use the linked source roadmaps for detailed requirements and keep this consolidated checklist reconciled with them. Physical validation is separate from QEMU. Phase 37 is optional. Product and integration gates below are separate and are not included in the phase subtask count.
+**Evidence checkpoint: 20 December 2026.** **7/38 phases fully checked; 148/465 phase subtasks checked.** These are task counts, not percentages of engineering effort. Phase boxes now close only when every listed required subtask is checked; earlier first-milestone successes remain recorded in their nested tasks (including phases 1 and 11). Checked subtasks retain the detailed roadmap's recorded status or cite verified evidence. Unchecked includes partial, not yet implemented, and not yet reconciled; it does not imply that no code exists. Existing original task IDs are preserved; Pn.xx are stable master checklist references, not new duplicate engineering work. Use the linked source roadmaps for detailed requirements and keep this consolidated checklist reconciled with them. Physical validation is separate from QEMU. Phase 37 is optional. Product and integration gates below are separate and are not included in the phase subtask count.
 
 ### Contracts and boot
 
@@ -103,8 +103,8 @@ The ambition is to push the Josh-owned boundary downward over time without compr
   - [x] **P3.06** — double-free detection in debug builds.
   - [x] **P3.07** — statistics for total/used/free pages.
   - [x] **P3.08** — deterministic allocator tests with synthetic memory maps.
-- [ ] **Phase 4 — Virtual memory:** Josh-owned page tables. Partial — kernel-owned paging exists; guard pages and broader process address-space work remain ([kernel roadmap](KERNEL_ROADMAP.md)). **Detailed tasks:** [Kernel K3](KERNEL_ROADMAP.md).
-  - **Subtasks: 7/9 checked.** Source: [Kernel roadmap](KERNEL_ROADMAP.md) K3.
+- [x] **Phase 4 — Virtual memory:** Josh-owned page tables. Verified complete for the supported single-core native QEMU paths: protected critical stacks and isolated address-space creation, mapping and reclamation ([post-merge CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50599553422)). SMP synchronisation and physical hardware remain separate. **Detailed tasks:** [Kernel K3](KERNEL_ROADMAP.md).
+  - **Subtasks: 9/9 checked.** Source: [Kernel roadmap](KERNEL_ROADMAP.md) K3.
   - [x] **P4.01** — own page tables after boot.
   - [x] **P4.02** — map kernel with explicit permissions.
   - [x] **P4.03** — NX where supported.
@@ -112,8 +112,8 @@ The ambition is to push the Josh-owned boundary downward over time without compr
   - [x] **P4.05** — framebuffer mapping.
   - [x] **P4.06** — MMIO mapping API.
   - [x] **P4.07** — temporary mapping mechanism.
-  - [ ] **P4.08** — **UN-20261024-152-0108** guard pages around critical stacks.
-  - [ ] **P4.09** — **UN-20261024-152-0109** address-space abstraction for future processes.
+  - [x] **P4.08** — **UN-20261024-152-0108** guard pages around critical stacks — [native boot, exception and Ring 3 smoke](https://github.com/joshuaparris-max/JoshOS/actions/runs/50599553422).
+  - [x] **P4.09** — **UN-20261024-152-0109** address-space abstraction for future processes — [two-root isolation, lifecycle and PMM-accounting runtime test](https://github.com/joshuaparris-max/JoshOS/actions/runs/50599553422).
 - [x] **Phase 5 — Kernel heap:** Small-object allocator. Heap milestone recorded complete in the [kernel roadmap](KERNEL_ROADMAP.md); broader SMP hardening remains separate. **Detailed tasks:** [Kernel K4](KERNEL_ROADMAP.md).
   - **Subtasks: 6/6 checked.** Source: [Kernel roadmap](KERNEL_ROADMAP.md) K4.
   - [x] **P5.01** — small-object allocator.
