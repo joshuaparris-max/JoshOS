@@ -1,0 +1,16 @@
+#!/usr/bin/python
+import json, os, pathlib, subprocess, sys
+tokens = json.load(open('/opt/josh-os/design/tokens.json'))['color']
+config = pathlib.Path.home()/'.config/josh-theme'
+mode = 'light' if config.exists() and config.read_text().strip() == 'light' else 'dark'
+if 'toggle' in sys.argv:
+    mode = 'dark' if mode == 'light' else 'light'
+    config.write_text(mode)
+c = {k:v[mode] for k,v in tokens.items()}
+style = pathlib.Path(os.environ['XDG_RUNTIME_DIR'])/'josh-dock.css'
+style.write_text('window#waybar {background:%s;color:%s;} #custom-josh {background:%s;color:%s;font-weight:bold;} #taskbar button.active {background:%s;} label {padding:6px;}' % (c['surface'],c['text'],c['accent'],c['accentText'],c['surface3']))
+subprocess.run(['gsettings','set','org.gnome.desktop.interface','color-scheme','prefer-'+mode])
+for program in ['swaybg','waybar']:
+    subprocess.run(['pkill','-u',str(os.getuid()),'-x',program])
+subprocess.Popen(['swaybg','-c',c['bg']])
+os.execlp('waybar','waybar','-c','/etc/xdg/waybar/config.jsonc','-s',str(style))

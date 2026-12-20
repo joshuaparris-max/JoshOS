@@ -1,0 +1,14 @@
+{
+  "position":"bottom",
+  "modules-left":["custom/josh","custom/browser","custom/files","custom/terminal","wlr/taskbar"],
+  "modules-right":["tray","network","pulseaudio","custom/theme","clock"],
+  "custom/josh":{"format":" Josh OS ","on-click":"fuzzel"},
+  "custom/browser":{"format":" Firefox ","on-click":"firefox"},
+  "custom/files":{"format":" Files ","on-click":"thunar"},
+  "custom/terminal":{"format":" Terminal ","on-click":"foot"},
+  "custom/theme":{"format":" Theme ","on-click":"josh-theme toggle"},
+  "wlr/taskbar":{"format":"{icon}","on-click":"activate","on-click-middle":"close"},
+  "network":{"format":"{ifname}","on-click":"nm-connection-editor"},
+  "pulseaudio":{"format":"Audio {volume}%","on-click":"pavucontrol"},
+  "clock":{"format":" {:%a %H:%M} "}
+}

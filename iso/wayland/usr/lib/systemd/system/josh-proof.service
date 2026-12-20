@@ -1,0 +1,12 @@
+[Unit]
+Description=Josh OS virtual acceptance serial evidence
+ConditionVirtualization=vm
+After=systemd-journald.service
+ConditionPathExists=/dev/ttyS1
+[Service]
+ExecCondition=/usr/bin/grep -qx JoshOS-Acceptance /sys/class/dmi/id/product_name
+ExecStart=/usr/bin/journalctl --no-pager -b -f -n all -o cat -t josh-proof -t greetd -t josh-os-session -t labwc -t josh-theme -t josh-os-persistence -t pipewire -t wireplumber -t waybar
+StandardOutput=append:/dev/ttyS1
+StandardError=journal
+[Install]
+WantedBy=multi-user.target

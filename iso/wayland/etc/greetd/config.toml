@@ -1,0 +1,8 @@
+[terminal]
+vt = 1
+[default_session]
+command = "agreety --cmd /usr/local/bin/josh-os-session"
+user = "greeter"
+[initial_session]
+command = "/usr/local/bin/josh-os-session"
+user = "josh"

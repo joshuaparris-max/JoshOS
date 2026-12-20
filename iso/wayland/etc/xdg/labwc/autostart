@@ -1,0 +1,9 @@
+dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP MOZ_ENABLE_WAYLAND
+systemctl --user start pipewire.service pipewire-pulse.service wireplumber.service &
+/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 &
+mako &
+nm-applet --indicator &
+systemd-cat -t josh-theme josh-theme &
+if grep -qx JoshOS-Acceptance /sys/class/dmi/id/product_name; then
+  systemd-cat -t josh-proof /usr/local/lib/josh-os/desktop-test &
+fi
