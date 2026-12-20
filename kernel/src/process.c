@@ -1,6 +1,8 @@
 #include "process.h"
 #include "cpu.h"
 #include "gdt.h"
+#include "interrupts.h"
+#include "timer.h"
 #include "paging.h"
 #include "pmm.h"
 #include "scheduler.h"
@@ -30,6 +32,10 @@ struct process {
 };
 
 static process_t processes[PROCESS_MAX];
+/* Explicitly scoped integer-only BSP preemption until FPU/context and shared
+ * subsystem ownership have been audited. All other users remain cooperative. */
+static int user_preemption_lane;
+static uint64_t user_preemption_ticks;
 
 static void clear_process(process_t *process) {
     process->pid = 0;
@@ -70,6 +76,9 @@ static void process_thread_entry(void *argument) {
             process->exit_status = 0;
             return;
         }
+        if (user_preemption_lane && (scheduler_current_thread_id() >> 32) == 0)
+            user_enter_interruptible(process->address_space.root_phys,
+                                     process->user_entry, process->user_stack_top);
         user_enter(process->address_space.root_phys,
                    process->user_entry,
                    process->user_stack_top);
@@ -529,6 +538,84 @@ int process_lifecycle_self_test(void) {
     if (!isolated_pair_self_test()) return 0;
     serial_write("JOSHOS_PROCESS_LIFECYCLE_SELFTEST_OK\n");
     return process_live_count() == 0;
+}
+
+/* The interrupt stub owns all user GPRs on the guarded task stack. With
+ * IF clear, context_switch may suspend that frame; resuming unwinds through
+ * the original stub and iretq restores the exact interrupted user state.
+ * The timer lane is BSP-only and enabled only around the audited probe. */
+void process_timer_preempt(void) {
+    if (!user_preemption_lane || (scheduler_current_thread_id() >> 32) != 0)
+        return;
+    process_t *task = find_by_thread_id(scheduler_current_thread_id());
+    if (!task || !task->user_mode || task->state != PROCESS_RUNNING) return;
+    ++user_preemption_ticks;
+    scheduler_yield();
+}
+
+/* No yield, syscall or voluntary wait while the kernel-controlled private
+ * stack flag is zero. The only way back to bootstrap is a real timer IRQ. */
+static const uint8_t preempt_hog_program[] = {
+    0x48,0xc7,0x44,0x24,0xf8,0x51,0,0,0, /* movq $0x51,-8(%rsp) */
+    0x48,0x83,0x7c,0x24,0xf0,0,          /* cmpq $0,-16(%rsp) */
+    0x74,0xf8,                           /* je back to cmp */
+    0x48,0x8b,0x7c,0x24,0xf8,            /* mov -8(%rsp),%rdi */
+    0x48,0xc7,0xc0,0x02,0,0,0,           /* mov $2,%rax */
+    0xcd,0x80,0x0f,0x0b
+};
+
+int process_preemption_self_test(void) {
+    if (process_live_count() != 0 || !timer_frequency_hz() ||
+        (scheduler_current_thread_id() >> 32) != 0) return 0;
+    uint64_t flags = interrupts_save_disable();
+    uint64_t original_cr0;
+    __asm__ volatile ("mov %%cr0,%0" : "=r"(original_cr0));
+    /* Do not allow unsupported FPU/SIMD state sharing in this lane.
+     * A user FPU instruction traps (#NM) and is contained like other faults.
+     * Kernel builds use general registers only. */
+    uint64_t restricted_cr0 = original_cr0 | (UINT64_C(1) << 3);
+    __asm__ volatile ("mov %0,%%cr0" :: "r"(restricted_cr0) : "memory");
+    user_preemption_ticks = 0;
+    user_preemption_lane = 1;
+
+    process_t *hog = 0, *peer = 0;
+    uint64_t hc = UINT64_MAX, hs = UINT64_MAX;
+    uint64_t pc = UINT64_MAX, ps = UINT64_MAX;
+    uint64_t status = 0, before = timer_ticks();
+    process_info_t info;
+    int ok = 0;
+    if (!create_user_test_process(preempt_hog_program,
+            sizeof(preempt_hog_program), &hog, &hc, &hs)) goto done;
+    scheduler_yield(); /* must return via a hardware timer preemption */
+    volatile uint64_t *stack = paging_direct_pointer(hs);
+    if (!stack || stack[PMM_PAGE_SIZE/8u-1u] != 0x51u ||
+        user_preemption_ticks == 0 || timer_ticks() <= before ||
+        process_get_info(hog, &info) != PROCESS_OK ||
+        info.state != PROCESS_RUNNING) goto done;
+
+    if (!create_user_test_process(process_exit_program,
+            sizeof(process_exit_program), &peer, &pc, &ps) ||
+        process_wait(peer, &status) != PROCESS_OK || status != 0x2au ||
+        process_get_info(hog, &info) != PROCESS_OK ||
+        info.state != PROCESS_RUNNING) goto done;
+    serial_write("JOSHOS_USER_TIMER_PREEMPT_PEER_OK\n");
+
+    /* Hog resumes its original instruction and exits only after release.
+     * On this single CPU its private stack is not executing concurrently. */
+    stack[PMM_PAGE_SIZE/8u-2u] = 1u;
+    if (process_wait(hog, &status) != PROCESS_OK || status != 0x51u ||
+        process_destroy(peer) != PROCESS_OK || process_destroy(hog) != PROCESS_OK ||
+        pmm_free_frame(hc) != PMM_OK || pmm_free_frame(hs) != PMM_OK ||
+        pmm_free_frame(pc) != PMM_OK || pmm_free_frame(ps) != PMM_OK ||
+        process_live_count() != 0) goto done;
+    ok = 1;
+done:
+    user_preemption_lane = 0;
+    __asm__ volatile ("mov %0,%%cr0" :: "r"(original_cr0) : "memory");
+    interrupts_restore(flags);
+    /* Caller halts on failure; never continue a partial probe as success. */
+    if (ok) serial_write("JOSHOS_BSP_USER_PREEMPT_OK\n");
+    return ok;
 }
 
 const char *process_status_string(process_status_t status) {
