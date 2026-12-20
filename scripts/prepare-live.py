@@ -32,6 +32,7 @@ except ValueError as exc:
 for path in ['etc/xdg/labwc/autostart','etc/greetd/config.toml','usr/local/bin/josh-os-session',
              'usr/local/bin/josh-support-export','usr/local/lib/josh-os/desktop-test',
              'usr/local/lib/josh-os/graphics-fallback','usr/local/lib/josh-os/graphics-policy',
-             'usr/local/lib/josh-os/support_export.py','usr/lib/systemd/system/josh-proof.service']:
+             'usr/local/lib/josh-os/support_export.py','usr/local/lib/josh-os/stability_checks.py',
+             'usr/lib/systemd/system/josh-proof.service']:
     if not (root/path).is_file():
         sys.exit(f'Missing required file {path}')

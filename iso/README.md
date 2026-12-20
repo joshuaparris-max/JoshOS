@@ -82,10 +82,10 @@ repeating the same hardware path. No menu entry adds `nomodeset`, and Wayland
 under `nomodeset` is not promised.
 
 Inside the live session, `josh-support-export` creates a local redacted
-`josh-os-support-<time>.tar.gz` with build and hardware information plus
-filtered journal excerpts. It needs no network, does not read serial,
-credential or personal-file sources, and is intended for review before
-sharing.
+`josh-os-support-<time>.tar.gz` with build and hardware information, filtered
+journal excerpts and an optional FedoraCrashDoctor-derived stability section.
+It needs no network, does not read serial, credential or personal-file sources,
+and is intended for review before sharing.
 
 See [Hardware diagnostics](../docs/product/HARDWARE_DIAGNOSTICS.md) for the
 exact policy, privacy boundary, tests and QEMU evidence. Physical T61 graphics

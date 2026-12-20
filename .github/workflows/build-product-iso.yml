@@ -88,11 +88,12 @@ jobs:
           bash -n iso/wayland/usr/local/lib/josh-os/graphics-policy
           bash -n iso/wayland/usr/local/lib/josh-os/graphics-fallback
           bash -n scripts/smoke-safe-graphics.sh
-          python -m py_compile scripts/prepare-live.py scripts/boot_menu.py iso/wayland/usr/local/lib/josh-os/firefox-test iso/wayland/usr/local/lib/josh-os/support_export.py
+          python -m py_compile scripts/prepare-live.py scripts/boot_menu.py iso/wayland/usr/local/lib/josh-os/firefox-test iso/wayland/usr/local/lib/josh-os/support_export.py iso/wayland/usr/local/lib/josh-os/stability_checks.py
           python -m unittest tests/test_prepare_live_boot_menu.py -v
           python -m unittest tests/test_graphics_policy.py -v
           python -m unittest tests/test_smoke_safe_graphics.py -v
           python -m unittest tests/test_support_export.py -v
+          python -m unittest tests/test_stability_checks.py -v
 
       - name: Prepare package cache
         id: cache-week

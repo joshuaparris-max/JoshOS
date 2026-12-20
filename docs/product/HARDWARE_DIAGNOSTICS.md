@@ -56,12 +56,22 @@ containing:
 - `README.txt` — review-before-sharing guidance
 - `summary.txt` — build, kernel, memory, CPU, DMI, display, session, PCI, USB
   and input summary
-- `report.json` — the same structured data
+- `report.json` — the same structured data plus an optional `stability` section
 - `journal.txt` — filtered, redacted current-boot kernel and session excerpts
 
-Options: `--output PATH`, `--no-journal`, and `--root PATH` for an offline root
-filesystem. The tool does not require network access and has no network client
-imports.
+Options: `--output PATH`, `--no-journal`, `--no-stability`, and `--root PATH`
+for an offline root filesystem. The tool does not require network access and has
+no network client imports.
+
+The optional `stability` section comes from the read-only, stdlib-only
+FedoraCrashDoctor-derived checks module owned through PORT-04
+(`stability_checks.py`, MIT notice in
+[`docs/third-party/FedoraCrashDoctor-MIT.txt`](../third-party/FedoraCrashDoctor-MIT.txt)).
+It adds bounded memory/PSI, DRM/graphics, storage/USB/PCIe/OOM journal and
+allowlisted service evidence, using this collector's redactor. See
+[STABILITY_CHECKS.md](STABILITY_CHECKS.md) for its scope and limitations. There
+is one support-export collector/archive wrapper; the stability module only
+returns evidence.
 
 Privacy boundary:
 

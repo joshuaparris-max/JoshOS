@@ -23,6 +23,12 @@ import time
 from pathlib import Path
 from typing import Dict, Iterable, List, Mapping, Optional
 
+_MODULE_DIR = Path(__file__).resolve().parent
+if str(_MODULE_DIR) not in sys.path:
+    sys.path.insert(0, str(_MODULE_DIR))
+
+from stability_checks import collect as collect_stability_checks
+
 EXPORT_VERSION = 1
 BUILD_KEYS = ("NAME", "STAGE", "BUILD", "PARRISSCAN", "SOURCE_DATE_EPOCH")
 MEMORY_KEYS = (
@@ -412,11 +418,13 @@ def _journal_excerpt(
 
 
 def build_report(
-    root: Path, journal: Optional[Mapping[str, str]] = None
+    root: Path,
+    journal: Optional[Mapping[str, str]] = None,
+    stability: bool = True,
 ) -> Dict[str, object]:
     hostname = _hostname()
     journal = journal or {}
-    return {
+    report: Dict[str, object] = {
         "export_version": EXPORT_VERSION,
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "build": _collect_build(root),
@@ -437,6 +445,9 @@ def build_report(
         "usb": _collect_usb(root),
         "input": _collect_input(root),
     }
+    if stability:
+        report["stability"] = collect_stability_checks(root, redact=redact_text)
+    return report
 
 
 def _render_summary(report: Mapping[str, object]) -> str:
@@ -523,6 +534,26 @@ def _render_summary(report: Mapping[str, object]) -> str:
             "  {device} name={name} id={vendor}:{product}".format(**device)
         )
     lines.append("")
+    stability = report.get("stability")
+    if stability:
+        lines.append(
+            f"Stability checks: {stability.get('collector')} schema={stability.get('schemaVersion')}"
+        )
+        findings = stability.get("findings", [])
+        if findings:
+            for finding in findings:
+                lines.append(
+                    f"  [{finding.get('status')}] {finding.get('category')}: {finding.get('title')}"
+                )
+        else:
+            lines.append("  no matching stability findings")
+        lines.append(
+            "  provenance: {project} @ {commit}".format(
+                project=stability.get("provenance", {}).get("project", "unknown"),
+                commit=stability.get("provenance", {}).get("commit", "unknown"),
+            )
+        )
+        lines.append("")
     return "\n".join(lines)
 
 
@@ -575,8 +606,8 @@ def _render_readme(report: Mapping[str, object]) -> str:
             f"Build: {build.get('BUILD', '(unavailable)')}",
             "",
             "Files:",
-            "  summary.txt   Human-readable build/hardware/display/input summary",
-            "  report.json   Machine-readable structured report",
+            "  summary.txt   Human-readable build/hardware/display/input/stability summary",
+            "  report.json   Machine-readable structured report, including optional stability checks",
             "  journal.txt   Filtered, redacted current-boot excerpts",
             "",
             "No network commands are run and the archive is written with mode 0600.",
@@ -644,6 +675,11 @@ def main(argv: Optional[Iterable[str]] = None) -> int:
         action="store_true",
         help="omit filtered journal excerpts",
     )
+    parser.add_argument(
+        "--no-stability",
+        action="store_true",
+        help="omit the optional stability checks section",
+    )
     arguments = parser.parse_args(list(argv) if argv is not None else None)
     root = arguments.root
     if root != Path("/") and not root.is_dir():
@@ -654,7 +690,7 @@ def main(argv: Optional[Iterable[str]] = None) -> int:
         if arguments.no_journal
         else read_system_journal(root)
     )
-    report = build_report(root, journal)
+    report = build_report(root, journal, stability=not arguments.no_stability)
     try:
         create_archive(output, report, journal)
     except FileExistsError:
