@@ -112,7 +112,10 @@ static process_status_t start_process_task(process_t *process) {
 
     thread_info_t thread_info;
     if (!scheduler_thread_info(thread_id, &thread_info)) {
-        return PROCESS_SCHEDULER_ERROR;
+        /* Creation succeeded on this same CPU. A missing thread means
+         * corrupt scheduler state; never free a possibly runnable root. */
+        serial_write("JOSHOS_ERROR_CREATED_THREAD_LOST\n");
+        for (;;) __asm__ volatile ("cli; hlt");
     }
 
     process->pid = thread_id;
@@ -220,8 +223,9 @@ static process_status_t release_process_image(process_t *process) {
     return PROCESS_OK;
 }
 
-process_status_t process_spawn_elf(const void *image, size_t size,
-    uint32_t console_rights, uint32_t input_rights, process_t **process_out) {
+static process_status_t spawn_elf_bounded(const void *image, size_t size,
+    uint32_t console_rights, uint32_t input_rights, uint32_t frame_budget,
+    process_t **process_out) {
     if (!process_out) return PROCESS_BAD_ARGUMENT;
     *process_out = 0;
     uint64_t owner = scheduler_current_thread_id();
@@ -268,6 +272,10 @@ process_status_t process_spawn_elf(const void *image, size_t size,
         uint64_t end = (segment.virtual_address + segment.memory_size +
                         PMM_PAGE_SIZE - 1u) & ~(PMM_PAGE_SIZE - 1u);
         for (uint64_t va = first; va < end; va += PMM_PAGE_SIZE) {
+            if (process->owned_count >= frame_budget) {
+                status = PROCESS_NO_MEMORY;
+                goto fail;
+            }
             uint64_t frame = pmm_alloc_frame();
             if (frame == UINT64_MAX) { status = PROCESS_NO_MEMORY; goto fail; }
             process->owned_frames[process->owned_count++] = frame;
@@ -284,6 +292,10 @@ process_status_t process_spawn_elf(const void *image, size_t size,
                 goto fail;
             }
         }
+    }
+    if (process->owned_count >= frame_budget) {
+        status = PROCESS_NO_MEMORY;
+        goto fail;
     }
     uint64_t stack_frame = pmm_alloc_frame();
     if (stack_frame == UINT64_MAX) { status = PROCESS_NO_MEMORY; goto fail; }
@@ -318,6 +330,12 @@ fail:
     if (release_process_image(process) != PROCESS_OK) return PROCESS_PAGING_ERROR;
     clear_process(process);
     return status;
+}
+
+process_status_t process_spawn_elf(const void *image, size_t size,
+    uint32_t console_rights, uint32_t input_rights, process_t **process_out) {
+    return spawn_elf_bounded(image, size, console_rights, input_rights,
+                             PROCESS_IMAGE_MAX_PAGES + 1u, process_out);
 }
 
 paging_address_space_t *process_address_space(process_t *process) {
@@ -739,6 +757,60 @@ done:
     /* Caller halts on failure; never continue a partial probe as success. */
     if (ok) serial_write("JOSHOS_BSP_USER_PREEMPT_OK\n");
     return ok;
+}
+
+extern const uint8_t owned_elf_start[], owned_elf_end[];
+
+int process_elf_self_test(void) {
+    size_t size = (size_t)(owned_elf_end - owned_elf_start);
+    process_t *a = 0, *b = 0;
+    uint64_t initial_frames = pmm_stats().allocated_frames;
+    if (process_live_count() != 0 ||
+        process_spawn_elf(owned_elf_start, size - 1u, 0, 0, &a) != PROCESS_BAD_IMAGE ||
+        a || process_spawn_elf(owned_elf_start, size, HANDLE_READ, 0, &a) !=
+        PROCESS_AUTHORITY_ERROR || a) return 0;
+    /* Allocation-budget failure after a code page has already been mapped
+     * exercises the real rollback path without exhausting system RAM. */
+    if (spawn_elf_bounded(owned_elf_start, size, 0, 0, 1u, &a) !=
+        PROCESS_NO_MEMORY || a || pmm_stats().allocated_frames != initial_frames ||
+        process_live_count() != 0) return 0;
+    serial_write("JOSHOS_ELF_ROLLBACK_OK\n");
+
+    if (process_spawn_elf(owned_elf_start, size, 0, 0, &a) != PROCESS_OK ||
+        process_spawn_elf(owned_elf_start, size, HANDLE_WRITE, 0, &b) != PROCESS_OK ||
+        process_live_count() != 2) return 0;
+    paging_mapping_t ac, ad, abss, bc, bd, bbss, stack, guard;
+    const uint64_t data = USER_CODE_BASE + 2u * PMM_PAGE_SIZE;
+    if (!paging_query_address_space(&a->address_space, USER_CODE_BASE, &ac) ||
+        !paging_query_address_space(&b->address_space, USER_CODE_BASE, &bc) ||
+        !paging_query_address_space(&a->address_space, data, &ad) ||
+        !paging_query_address_space(&b->address_space, data, &bd) ||
+        !paging_query_address_space(&a->address_space, data + PMM_PAGE_SIZE, &abss) ||
+        !paging_query_address_space(&b->address_space, data + PMM_PAGE_SIZE, &bbss) ||
+        !paging_query_address_space(&a->address_space, USER_STACK_BASE, &stack) ||
+        !paging_query_address_space(&a->address_space, USER_STACK_BASE-PMM_PAGE_SIZE, &guard))
+        return 0;
+    if (!ac.present || !ac.user || !ac.executable || ac.writable ||
+        !bc.present || !bc.user || !bc.executable || bc.writable ||
+        !ad.present || !ad.user || ad.executable || !ad.writable ||
+        !bd.present || !bd.user || bd.executable || !bd.writable ||
+        !abss.present || !abss.user || abss.executable || !abss.writable ||
+        !bbss.present || !bbss.user || bbss.executable || !bbss.writable ||
+        !stack.present || !stack.user || !stack.writable || stack.executable ||
+        guard.present || ac.physical_address == bc.physical_address ||
+        ad.physical_address == bd.physical_address ||
+        abss.physical_address == bbss.physical_address) return 0;
+    uint64_t sa = 0, sb = 0;
+    if (process_wait(a, &sa) != PROCESS_OK || sa != 0x11u ||
+        process_wait(b, &sb) != PROCESS_OK || sb != 0x22u) return 0;
+    uint64_t *av = paging_direct_pointer(abss.physical_address);
+    uint64_t *bv = paging_direct_pointer(bbss.physical_address);
+    if (!av || !bv || *av != 0x5678u || *bv != 0x5678u) return 0;
+    if (process_destroy(a) != PROCESS_OK || process_destroy(b) != PROCESS_OK ||
+        pmm_stats().allocated_frames != initial_frames || process_live_count() != 0) return 0;
+    serial_write("JOSHOS_OWNED_ELF_MULTISEGMENT_OK\n");
+    serial_write("JOSHOS_PROCESS_AUTHORITY_OK\n");
+    return 1;
 }
 
 const char *process_status_string(process_status_t status) {
