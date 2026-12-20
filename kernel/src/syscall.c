@@ -1,6 +1,7 @@
 #include "syscall.h"
 #include "cpu.h"
 #include "paging.h"
+#include "process.h"
 #include "scheduler.h"
 #include "serial.h"
 #include <stdint.h>
@@ -43,6 +44,12 @@ void syscall_dispatch(syscall_frame_t *frame) {
         }
 
         case JOSH_SYS_EXIT:
+            if (process_mark_exit_current(frame->rdi)) {
+                serial_write("JOSHOS_PROCESS_EXIT_STATUS=");
+                serial_write_hex64(frame->rdi);
+                serial_write("\nJOSHOS_PROCESS_EXIT_OK\n");
+                scheduler_exit_current();
+            }
             syscall_exit(frame->rdi);
 
         case JOSH_SYS_GETPID:

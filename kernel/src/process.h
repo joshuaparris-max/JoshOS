@@ -11,7 +11,8 @@ typedef enum {
     PROCESS_UNUSED = 0,
     PROCESS_READY,
     PROCESS_RUNNING,
-    PROCESS_EXITED
+    PROCESS_EXITED,
+    PROCESS_FAULTED
 } process_state_t;
 
 typedef enum {
@@ -42,14 +43,23 @@ process_status_t process_create(
     void *argument,
     process_t **process_out
 );
+process_status_t process_create_user(
+    uint64_t entry,
+    uint64_t user_stack_top,
+    process_t **process_out
+);
 paging_address_space_t *process_address_space(process_t *process);
 process_status_t process_destroy(process_t *process);
+process_status_t process_wait(process_t *process, uint64_t *status_out);
+int process_mark_exit_current(uint64_t status);
+int process_mark_fault_current(uint64_t vector, uint64_t error_code);
 process_status_t process_get_info(
     const process_t *process,
     process_info_t *info_out
 );
 uint32_t process_live_count(void);
 int process_self_test(void);
+int process_lifecycle_self_test(void);
 const char *process_status_string(process_status_t status);
 
 #endif

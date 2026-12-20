@@ -32,6 +32,7 @@ int scheduler_create_task_thread(
     uint64_t *thread_id_out
 );
 void scheduler_yield(void);
+__attribute__((noreturn)) void scheduler_exit_current(void);
 uint64_t scheduler_current_thread_id(void);
 uint32_t scheduler_live_thread_count(void);
 int scheduler_thread_info(uint64_t thread_id, thread_info_t *info_out);
