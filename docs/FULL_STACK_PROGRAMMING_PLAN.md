@@ -23,7 +23,7 @@ The ambition is to push the Josh-owned boundary downward over time without compr
 
 ## Progress checklist — all 38 phases
 
-**Evidence checkpoint: 20 December 2026.** **9/38 phases fully checked; 171/465 phase subtasks checked.** These are task counts, not percentages of engineering effort. Phase boxes now close only when every listed required subtask is checked; earlier first-milestone successes remain recorded in their nested tasks (including phases 1 and 11). Checked subtasks retain the detailed roadmap's recorded status or cite verified evidence. Unchecked includes partial, not yet implemented, and not yet reconciled; it does not imply that no code exists. Existing original task IDs are preserved; Pn.xx are stable master checklist references, not new duplicate engineering work. Use the linked source roadmaps for detailed requirements and keep this consolidated checklist reconciled with them. Physical validation is separate from QEMU. Phase 37 is optional. Product and integration gates below are separate and are not included in the phase subtask count.
+**Evidence checkpoint: 20 December 2026.** **10/38 phases fully checked; 173/465 phase subtasks checked.** These are task counts, not percentages of engineering effort. Phase boxes now close only when every listed required subtask is checked; earlier first-milestone successes remain recorded in their nested tasks (including phases 1 and 11). Checked subtasks retain the detailed roadmap's recorded status or cite verified evidence. Unchecked includes partial, not yet implemented, and not yet reconciled; it does not imply that no code exists. Existing original task IDs are preserved; Pn.xx are stable master checklist references, not new duplicate engineering work. Use the linked source roadmaps for detailed requirements and keep this consolidated checklist reconciled with them. Physical validation is separate from QEMU. Phase 37 is optional. Product and integration gates below are separate and are not included in the phase subtask count.
 
 ### Contracts and boot
 
@@ -199,15 +199,15 @@ The ambition is to push the Josh-owned boundary downward over time without compr
   - [ ] **P12.08** — **UN-20261024-152-0242** recovery/rescue target.
   - [ ] **P12.09** — Map multiple ELF PT_LOAD segments with correct page permissions, BSS, guarded stack and failure cleanup.
   - [ ] **P12.10** — Launch native init from a validated image and verify service startup, supervision and failure handling.
-- [ ] **Phase 13 — Storage:** QEMU block driver + partitions + filesystem. Partial — block API, PCI storage discovery, AHCI driver/runtime, partition parsing, VFS/mounts, caching, flush semantics and the persistent cross-reboot file proof are verified; NVMe I/O and the filesystem decision remain. **Detailed tasks:** [Kernel K12](KERNEL_ROADMAP.md).
-  - **Subtasks: 10/12 checked.** Source: [Kernel roadmap](KERNEL_ROADMAP.md) K12.
+- [x] **Phase 13 — Storage:** QEMU block driver + partitions + filesystem. Verified: block API, PCI storage discovery, AHCI, bounded NVMe I/O, partition parsing, VFS/mounts, caching, flush semantics, persistent cross-reboot PFS proof and a bounded filesystem decision (VFS + tmpfs ephemeral + PFS persistent; no general hierarchical FS claimed). **Detailed tasks:** [Kernel K12](KERNEL_ROADMAP.md).
+  - **Subtasks: 12/12 checked.** Source: [Kernel roadmap](KERNEL_ROADMAP.md) K12.
   - [x] **P13.01** — **UN-20261024-152-0252** block-device API. — block tests in [native CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50598323835)
   - [x] **P13.02** — **UN-20261024-152-0253** PCI storage discovery. — PCI storage classification (PR #44) and AHCI discovery in the same run
   - [x] **P13.03** — **UN-20261024-152-0254** one QEMU-friendly storage driver. — AHCI QEMU driver
   - [x] **P13.04** — **UN-20261024-152-0255** AHCI. — AHCI read/write/FLUSH/readback smoke in the same run
-  - [ ] **P13.05** — **UN-20261024-152-0256** NVMe.
+  - [x] **P13.05** — **UN-20261024-152-0256** NVMe. — NVMe namespace identify and read/write/FLUSH/readback QEMU smoke in [native CI run 50605785185](https://github.com/joshuaparris-max/JoshOS/actions/runs/50605785185), PR #87; bounded to one namespace, one I/O queue pair and polled single-block I/O.
   - [x] **P13.06** — **UN-20261024-152-0257** partition parsing. — partition parser and host tests
-  - [ ] **P13.07** — **UN-20261024-152-0258** filesystem decision.
+  - [x] **P13.07** — **UN-20261024-152-0258** filesystem decision. — Bounded decision based on merged PFS/tmpfs evidence: VFS is the stable interface, tmpfs is ephemeral, PFS is the minimal flat CRC-protected persistent store for Phase 13, and no general hierarchical FS is claimed. Basis: [PR #49](https://github.com/joshuaparris-max/JoshOS/pull/49) cross-reboot proof.
   - [x] **P13.08** — **UN-20261024-152-0259** VFS. — VFS/tmpfs host tests
   - [x] **P13.09** — **UN-20261024-152-0260** mounts. — root and /data mount tests
   - [x] **P13.10** — **UN-20261024-152-0261** caching. — block-cache hit/write-through/invalidate/flush tests

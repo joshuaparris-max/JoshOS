@@ -279,15 +279,17 @@ Start with a clean block-device boundary.
 - [x] **UN-20261024-152-0253** PCI storage discovery;
 - [x] **UN-20261024-152-0254** one QEMU-friendly storage driver;
 - [x] **UN-20261024-152-0255** AHCI;
-- [ ] **UN-20261024-152-0256** NVMe;
+- [x] **UN-20261024-152-0256** NVMe;
 - [x] **UN-20261024-152-0257** partition parsing;
-- [ ] **UN-20261024-152-0258** filesystem decision;
+- [x] **UN-20261024-152-0258** filesystem decision;
 - [x] **UN-20261024-152-0259** VFS;
 - [x] **UN-20261024-152-0260** mounts;
 - [x] **UN-20261024-152-0261** caching;
 - [x] **UN-20261024-152-0262** write ordering and flush semantics.
 
-Evidence: host tests and the AHCI read/write/FLUSH/readback QEMU smoke in [native main CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50598323835). NVMe I/O, the filesystem decision and the persistent cross-reboot file proof remain.
+Evidence: host tests; AHCI read/write/FLUSH/readback QEMU smoke in [native main CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50598323835); NVMe namespace identify and read/write/FLUSH/readback QEMU smoke in [native CI run 50605785185](https://github.com/joshuaparris-max/JoshOS/actions/runs/50605785185) (PR #87); persistent cross-reboot PFS proof in [native CI run 50604430207](https://github.com/joshuaparris-max/JoshOS/actions/runs/50604430207) (PR #49).
+
+Filesystem decision: VFS remains the stable interface. tmpfs is the ephemeral root/service filesystem, and PFS is the bounded native persistent filesystem for Phase 13: a flat namespace with CRC-protected metadata/data and explicit flush. No general hierarchical filesystem is selected or claimed by this decision; a richer FS remains follow-up work.
 
 Data integrity outranks filesystem feature count.
 
