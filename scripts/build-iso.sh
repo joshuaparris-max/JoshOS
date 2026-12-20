@@ -51,9 +51,17 @@ else
   curl --retry 3 -fsSL "https://raw.githubusercontent.com/Parris-Tech-Services/ParrisScan/$scan/linux/parrisscan.py" -o "$file"
 fi
 python3 scripts/prepare-live.py "$profile" "$(git rev-parse HEAD)" "$scan"
+compression="${JOSH_ISO_COMPRESSION:-fast}"
+downloads="${JOSH_ISO_DOWNLOADS:-8}"
+python3 scripts/iso_build_profile.py "$profile" --compression "$compression" --downloads "$downloads"
+printf 'compression=%s\nparallel_downloads=%s\n' "$compression" "$downloads" > "$out/build-performance.env"
 cp "$root/etc/josh-os-release" "$out/build-info"
 cp "$profile/packages.x86_64" "$out/package-inputs"
 if [[ "${1:-}" == --prepare-only ]]; then exit 0; fi
 build="$(mktemp -d "$PWD/work/archiso.XXXXXX")"
+started=$SECONDS
 mkarchiso -v -r -w "$build" -o "$out" "$profile"
+printf 'mkarchiso_seconds=%s\n' "$((SECONDS - started))" >> "$out/build-performance.env"
 (cd "$out"; sha256sum josh-os-*.iso > SHA256SUMS; sha256sum -c SHA256SUMS)
+printf 'iso_bytes=%s\n' "$(stat -c %s "$out"/josh-os-*.iso | awk '{sum += $1} END {printf "%.0f", sum}')" >> "$out/build-performance.env"
+cat "$out/build-performance.env"

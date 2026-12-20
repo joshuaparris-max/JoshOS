@@ -2,8 +2,14 @@ name: Build Josh OS Product ISO
 
 on:
   workflow_dispatch:
+    inputs:
+      compression:
+        description: ISO compression (fast Zstandard or compact upstream settings)
+        type: choice
+        options: [fast, compact]
+        default: fast
   pull_request:
-    branches: [main]
+    branches: [main, integration/wayland-firefox-live]
     paths:
       - '.github/workflows/build-product-iso.yml'
       - 'design/**'
@@ -54,6 +60,7 @@ jobs:
           bash -n iso/overlay/usr/local/bin/josh-network-acceptance
           python -m py_compile iso/overlay/usr/local/lib/josh-os/network-control.py
           python -m unittest tests/test_app_store_catalog.py
+          python tests/test_iso_build_profile.py -v
           node --check shell/apps.js
           python -m unittest discover -s iso/tests -p 'test_*.py'
           grep -q "/api/apps/catalog" shell/apps.js
@@ -68,23 +75,63 @@ jobs:
           bash -n iso/wayland/usr/local/lib/josh-os/desktop-test
           python -m py_compile scripts/prepare-live.py iso/wayland/usr/local/lib/josh-os/firefox-test
 
-      - name: Build ISO in Arch Linux
+      - name: Prepare package cache
+        id: cache-week
         run: |
+          mkdir -p "$RUNNER_TEMP/josh-pacman" out
+          echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore signed Arch package downloads
+        id: arch-cache
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/josh-pacman
+          key: arch-packages-v1-${{ runner.arch }}-${{ steps.cache-week.outputs.week }}-${{ hashFiles('iso/wayland.packages') }}
+          restore-keys: |
+            arch-packages-v1-${{ runner.arch }}-
+
+      - name: Build ISO and prepare VM dependencies concurrently
+        id: iso
+        env:
+          JOSH_ISO_COMPRESSION: ${{ inputs.compression || 'fast' }}
+        run: |
+          set -euo pipefail
+          start=$SECONDS
+          (sudo apt-get update -qq && sudo apt-get install -y qemu-system-x86 e2fsprogs ovmf acl) >"$RUNNER_TEMP/josh-vm-setup.log" 2>&1 &
+          vm_setup=$!
+          trap 'kill "$vm_setup" 2>/dev/null || true' EXIT
+          build_status=0
           docker run --rm --privileged \
             -v "$PWD:/work" \
+            -v "$RUNNER_TEMP/josh-pacman:/var/cache/pacman/pkg" \
+            -e JOSH_ISO_COMPRESSION \
             -w /work \
             archlinux:latest \
-            bash -lc 'pacman -Syu --noconfirm archiso git python && git config --global --add safe.directory /work && bash ./scripts/build-iso.sh'
+            bash -lc 'sed -i -E "s/^[[:space:]#]*ParallelDownloads[[:space:]]*=.*/ParallelDownloads = 8/" /etc/pacman.conf && pacman -Syu --needed --noconfirm archiso git python && git config --global --add safe.directory /work && bash ./scripts/build-iso.sh' || build_status=$?
+          vm_status=0
+          wait "$vm_setup" || vm_status=$?
+          cat "$RUNNER_TEMP/josh-vm-setup.log"
+          echo "combined_build_setup_seconds=$((SECONDS - start))" | tee -a "$RUNNER_TEMP/josh-build-timing.log"
+          (( build_status == 0 )) || exit "$build_status"
+          (( vm_status == 0 )) || exit "$vm_status"
 
       - name: Take ownership of build output
-        run: sudo chown -R "$(id -u):$(id -g)" out
+        if: always()
+        run: |
+          sudo chown -R "$(id -u):$(id -g)" out "$RUNNER_TEMP/josh-pacman"
+          cp "$RUNNER_TEMP/josh-build-timing.log" out/ 2>/dev/null || true
+          cp "$RUNNER_TEMP/josh-vm-setup.log" out/ 2>/dev/null || true
 
       - name: Unattended BIOS and UEFI Firefox persistence
         run: |
-          sudo apt-get update
-          sudo apt-get install -y qemu-system-x86 e2fsprogs ovmf
           if test -e /dev/kvm; then sudo setfacl -m u:"$(id -un)":rw /dev/kvm; fi
-          bash scripts/smoke-wayland.sh "$(ls out/josh-os-*.iso | head -1)"
+          start=$SECONDS
+          status=0
+          bash scripts/smoke-wayland.sh "$(ls out/josh-os-*.iso | head -1)" || status=$?
+          echo "boot_acceptance_seconds=$((SECONDS - start))" | tee -a out/build-performance.env
+          cat out/build-performance.env >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
 
       - name: Retain boot evidence even on failure
         if: always()
@@ -94,6 +141,7 @@ jobs:
           path: |
             out/*.log
             out/build-info
+            out/build-performance.env
             out/package-inputs
             out/SHA256SUMS
           retention-days: 7
@@ -107,3 +155,38 @@ jobs:
             out/SHA256SUMS
           compression-level: 0
           retention-days: 7
+
+      # Save only verified package archives, not package databases, keyrings,
+      # installed roots, build images, credentials or user data.
+      - name: Bound package cache size
+        if: always() && steps.iso.outcome == 'success' && steps.arch-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import os
+          root = Path(os.environ["RUNNER_TEMP"]) / "josh-pacman"
+          packages = []
+          for p in root.iterdir():
+              if not p.is_file() or p.is_symlink():
+                  continue
+              if p.name.endswith(".part"):
+                  p.unlink()
+              elif ".pkg.tar." in p.name:
+                  packages.append(p)
+          total = sum(p.stat().st_size for p in packages)
+          for p in sorted(packages, key=lambda p: p.stat().st_mtime):
+              if total <= 3 * 1024**3:
+                  break
+              total -= p.stat().st_size
+              p.unlink()
+          print(f"Package cache: {total / 1024**3:.2f} GiB")
+          PY
+
+      - name: Save signed Arch package downloads
+        if: always() && steps.iso.outcome == 'success' && steps.arch-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/josh-pacman
+          key: arch-packages-v1-${{ runner.arch }}-${{ steps.cache-week.outputs.week }}-${{ hashFiles('iso/wayland.packages') }}
