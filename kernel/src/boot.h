@@ -5,6 +5,8 @@
 
 #define BOOT_MEMORY_MAX_ENTRIES 128u
 #define BOOT_COMMAND_LINE_MAX 127u
+#define BOOT_LOADER_NAME_MAX 127u
+#define BOOT_JOSH_PREFIX_SIZE 224u
 #define BOOT_PHYSICAL_UNLIMITED UINT64_MAX
 
 typedef enum {
@@ -62,6 +64,14 @@ typedef struct {
     uint64_t rsdp_phys;
     uint64_t smbios_phys;
     char command_line[BOOT_COMMAND_LINE_MAX + 1u];
+
+    /* Kernel-owned snapshots, never dereference addresses stored in raw bytes.
+     * Limine does not supply a Josh wire record (size zero). */
+    uint32_t josh_raw_size;
+    uint8_t josh_raw_prefix[BOOT_JOSH_PREFIX_SIZE];
+    uint32_t firmware_type;
+    uint32_t boot_drive;
+    char loader_name[BOOT_LOADER_NAME_MAX + 1u];
 } boot_context_t;
 
 typedef enum {

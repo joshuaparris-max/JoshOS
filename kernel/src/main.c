@@ -1,3 +1,4 @@
+#include "build_identity.h"
 #include <stdint.h>
 #include "timer.h"
 #include "userspace.h"
@@ -240,6 +241,7 @@ static void report_boot_error(boot_status_t status) {
 void kmain(uint64_t loader_magic1, uint64_t loader_magic2, const void *loader_payload) {
     serial_init();
     serial_write("JOSHOS_KERNEL_ENTERED\n");
+    serial_write("JOSHOS_KERNEL_SOURCE=" JOSH_SOURCE_REVISION "\n");
 
     cpu_features = cpu_detect();
     if (!cpu_required_features_present(&cpu_features)) {
@@ -337,12 +339,28 @@ void kmain(uint64_t loader_magic1, uint64_t loader_magic2, const void *loader_pa
     }
 
     serial_write("JOSHOS_BOOT_ADAPTER_OK\n");
+    if (boot_context.josh_raw_size == BOOT_JOSH_PREFIX_SIZE) {
+        serial_write("JOSHOS_BOOT_ABI_SNAPSHOT_OK\n");
+        serial_write("JOSHOS_BOOT_FIRMWARE_TYPE=");
+        serial_write_hex64(boot_context.firmware_type);
+        serial_write("\n");
+        if (boot_context.loader_name[0]) {
+            serial_write("JOSHOS_BOOT_LOADER=");
+            serial_write(boot_context.loader_name);
+            serial_write("\n");
+        }
+    } else {
+        serial_write("JOSHOS_BOOT_LOADER=Limine\n");
+    }
 
     if (boot_context.rsdp_phys != 0) {
         serial_write("JOSHOS_RSDP_OK\n");
     }
     if (boot_context.smbios_phys != 0) {
         serial_write("JOSHOS_SMBIOS_OK\n");
+    }
+    if (boot_context.command_line[0] != '\0') {
+        serial_write("JOSHOS_CMDLINE_OK\n");
     }
 
     pmm_status_t pmm_status = pmm_init(&boot_context);

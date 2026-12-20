@@ -1,3 +1,4 @@
+#include "build_identity.h"
 #include "userspace.h"
 #include "gdt.h"
 #include "paging.h"
@@ -63,6 +64,7 @@ __attribute__((noreturn)) void userspace_ring3_self_test(void) {
     }
 
     serial_write("JOSHOS_USER_ELF_LOADED\n");
+    serial_write("JOSHOS_USERSPACE_SOURCE=" JOSH_SOURCE_REVISION ":embedded-elf-probe-v1\n");
     void *stack_page = paging_direct_pointer(stack_phys);
     if (!stack_page) {
         serial_write("JOSHOS_ERROR_USER_STACK_ACCESS\n");
