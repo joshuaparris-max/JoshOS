@@ -33,6 +33,7 @@ void paging_activate(uint64_t root_phys, void (*continuation)(void));
 
 const paging_address_space_t *paging_kernel_address_space(void);
 uint64_t paging_current_root(void);
+paging_status_t paging_activate_address_space(uint64_t root_phys);
 int paging_query(uint64_t virtual_address, paging_mapping_t *mapping);
 int paging_verify_kernel_layout(void);
 

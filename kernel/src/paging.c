@@ -573,6 +573,24 @@ uint64_t paging_current_root(void) {
     return kernel_space.root_phys;
 }
 
+paging_status_t paging_activate_address_space(uint64_t root_phys) {
+    if (!active_boot || root_phys == 0 ||
+        (root_phys & (PAGE_SIZE - 1u)) != 0) {
+        return PAGING_BAD_ARGUMENT;
+    }
+    if (root_phys != kernel_space.root_phys &&
+        user_root_slot(root_phys) < 0) {
+        return PAGING_BAD_ARGUMENT;
+    }
+
+    uint64_t current;
+    __asm__ volatile ("mov %%cr3, %0" : "=r"(current));
+    if ((current & PAGE_MASK) != root_phys) {
+        __asm__ volatile ("mov %0, %%cr3" :: "r"(root_phys) : "memory");
+    }
+    return PAGING_OK;
+}
+
 static int query_root(
     const boot_context_t *boot,
     uint64_t root_phys,

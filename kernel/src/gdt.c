@@ -134,6 +134,17 @@ int gdt_guard_exception_stack(void) {
     return paging_verify_guarded_stack(base, DOUBLE_FAULT_STACK_SIZE / 4096u);
 }
 
+static tss64_t *current_tss(void) {
+    const smp_cpu_info_t *cpu = smp_current_cpu();
+    if (!cpu || cpu->state == SMP_CPU_BSP_ONLINE) return &tss;
+    if (cpu->logical_index >= SMP_MAX_CPUS) return &tss;
+    return &ap_tss[cpu->logical_index];
+}
+
 void gdt_set_kernel_stack(uint64_t rsp0) {
-    tss.rsp0 = rsp0;
+    current_tss()->rsp0 = rsp0;
+}
+
+uint64_t gdt_get_kernel_stack(void) {
+    return current_tss()->rsp0;
 }

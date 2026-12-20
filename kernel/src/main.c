@@ -22,6 +22,7 @@
 #include "paging.h"
 #include "panic.h"
 #include "pci.h"
+#include "process.h"
 #include "power.h"
 #include "serial.h"
 #include "scheduler.h"
@@ -233,6 +234,12 @@ static __attribute__((noreturn)) void kernel_after_paging(void) {
         halt_forever();
     }
     serial_write("JOSHOS_SCHEDULER_OK\n");
+
+    process_init();
+    if (!process_self_test()) {
+        serial_write("JOSHOS_ERROR_PROCESS_OBJECT_TEST\n");
+        halt_forever();
+    }
 
 #ifdef JOSHOS_RING3_TEST
 #ifdef JOSHOS_RING3_INPUT_TEST
