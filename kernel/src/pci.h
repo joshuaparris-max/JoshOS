@@ -5,6 +5,12 @@
 
 #define PCI_MAX_DEVICES 256u
 
+#define PCI_CLASS_MASS_STORAGE 0x01u
+#define PCI_SUBCLASS_SATA 0x06u
+#define PCI_PROGIF_AHCI 0x01u
+#define PCI_SUBCLASS_NVM 0x08u
+#define PCI_PROGIF_NVME 0x02u
+
 typedef enum {
     PCI_OK = 0,
     PCI_BAD_ARGUMENT,
