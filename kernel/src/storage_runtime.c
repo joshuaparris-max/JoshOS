@@ -5,6 +5,9 @@
 #include "pci.h"
 #include "serial.h"
 #include "storage_services.h"
+#ifdef JOSHOS_PERSISTENCE_TEST
+#include "persistence_test.h"
+#endif
 #include <stddef.h>
 #include <stdint.h>
 
@@ -82,7 +85,7 @@ int storage_runtime_init(const boot_context_t *boot) {
 
     ahci_status_t ahci = ahci_probe(boot);
     if (ahci == AHCI_NO_CONTROLLER || ahci == AHCI_NO_DISK) {
-#ifdef JOSHOS_STORAGE_TEST
+#if defined(JOSHOS_STORAGE_TEST) || defined(JOSHOS_PERSISTENCE_TEST)
         serial_write("JOSHOS_ERROR_AHCI_TEST_DISK\n");
         return 0;
 #else
@@ -107,7 +110,7 @@ int storage_runtime_init(const boot_context_t *boot) {
         }
     }
 
-#ifdef JOSHOS_STORAGE_TEST
+#if defined(JOSHOS_STORAGE_TEST)
     for (uint32_t i = 0; i < block_count(); ++i) {
         if (test_partition_disk(block_get(i))) {
             serial_write("JOSHOS_STORAGE_TEST_OK\n");
@@ -116,6 +119,8 @@ int storage_runtime_init(const boot_context_t *boot) {
     }
     serial_write("JOSHOS_ERROR_STORAGE_TEST\n");
     return 0;
+#elif defined(JOSHOS_PERSISTENCE_TEST)
+    return persistence_test_run();
 #else
     (void)log_service_append("storage runtime initialised\n");
     return 1;

@@ -50,6 +50,7 @@ typedef struct vfs_fs_ops {
     vfs_status_t (*write)(void *context, uint32_t backend_handle, const void *buffer, size_t length, size_t *written_out);
     vfs_status_t (*seek)(void *context, uint32_t backend_handle, uint64_t offset);
     vfs_status_t (*list)(void *context, const char *path, uint32_t index, vfs_dirent_t *entry_out);
+    vfs_status_t (*flush)(void *context, uint32_t backend_handle);
 } vfs_fs_ops_t;
 
 void vfs_init(void);
@@ -59,6 +60,7 @@ vfs_status_t vfs_open(const char *path, uint32_t flags, uint32_t *handle_out);
 vfs_status_t vfs_close(uint32_t handle);
 vfs_status_t vfs_read(uint32_t handle, void *buffer, size_t length, size_t *read_out);
 vfs_status_t vfs_write(uint32_t handle, const void *buffer, size_t length, size_t *written_out);
+vfs_status_t vfs_flush(uint32_t handle);
 vfs_status_t vfs_seek(uint32_t handle, uint64_t offset);
 vfs_status_t vfs_list(const char *path, uint32_t index, vfs_dirent_t *entry_out);
 const char *vfs_status_string(vfs_status_t status);

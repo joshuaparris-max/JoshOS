@@ -125,6 +125,14 @@ vfs_status_t vfs_write(uint32_t handle, const void *buffer, size_t length, size_
         mounts[current->mount_index].context, current->backend_handle, buffer, length, written_out);
 }
 
+vfs_status_t vfs_flush(uint32_t handle) {
+    if (handle >= VFS_MAX_HANDLES || !handles[handle].used) return VFS_BAD_HANDLE;
+    handle_t *current = &handles[handle];
+    const vfs_fs_ops_t *ops = mounts[current->mount_index].ops;
+    if (!ops->flush) return VFS_OK;
+    return ops->flush(mounts[current->mount_index].context, current->backend_handle);
+}
+
 vfs_status_t vfs_seek(uint32_t handle, uint64_t offset) {
     if (handle >= VFS_MAX_HANDLES || !handles[handle].used) return VFS_BAD_HANDLE;
     handle_t *current = &handles[handle];

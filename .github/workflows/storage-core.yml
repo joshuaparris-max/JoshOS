@@ -11,8 +11,10 @@ on:
       - 'kernel/src/vfs.*'
       - 'kernel/src/tmpfs.*'
       - 'kernel/src/storage_services.*'
+      - 'kernel/src/pfs.*'
       - 'kernel/tests/test_storage.c'
       - 'kernel/tests/test_vfs.c'
+      - 'kernel/tests/test_pfs.c'
   pull_request:
     paths:
       - '.github/workflows/storage-core.yml'
@@ -22,8 +24,10 @@ on:
       - 'kernel/src/vfs.*'
       - 'kernel/src/tmpfs.*'
       - 'kernel/src/storage_services.*'
+      - 'kernel/src/pfs.*'
       - 'kernel/tests/test_storage.c'
       - 'kernel/tests/test_vfs.c'
+      - 'kernel/tests/test_pfs.c'
   workflow_dispatch:
 
 permissions:
@@ -42,3 +46,7 @@ jobs:
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Werror -Ikernel/src             kernel/tests/test_vfs.c             kernel/src/vfs.c kernel/src/tmpfs.c kernel/src/storage_services.c             -o /tmp/test-vfs
           /tmp/test-vfs
+      - name: Build and run persistent filesystem tests
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -Ikernel/src             kernel/tests/test_pfs.c             kernel/src/pfs.c kernel/src/vfs.c kernel/src/block.c             -o /tmp/test-pfs
+          /tmp/test-pfs

@@ -32,6 +32,7 @@ int main(void) {
     size_t written = 0;
     expect("write file", vfs_write(handle, message, sizeof(message) - 1u, &written) == VFS_OK &&
            written == sizeof(message) - 1u);
+    expect("flush file", vfs_flush(handle) == VFS_OK);
     expect("seek file", vfs_seek(handle, 0) == VFS_OK);
     char buffer[64] = {0};
     size_t read = 0;

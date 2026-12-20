@@ -48,6 +48,9 @@ jobs:
       - name: ARP/ICMP network smoke test
         run: make network-smoke
 
+      - name: Persistent storage two-boot smoke test
+        run: make persistence-smoke
+
       - name: Keyboard IRQ smoke test
         run: make keyboard-smoke
 
