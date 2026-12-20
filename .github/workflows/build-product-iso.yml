@@ -19,6 +19,7 @@ on:
       - 'tests/**'
   push:
     branches: [main]
+    tags: ['v*']
     paths:
       - '.github/workflows/build-product-iso.yml'
       - 'design/**'
@@ -261,3 +262,64 @@ jobs:
           if-no-files-found: error
           overwrite: true
           retention-days: 7
+
+  publish-release:
+    needs: [build-iso, boot-acceptance]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download the boot-verified ISO candidate
+        uses: actions/download-artifact@v4
+        with:
+          name: JoshOS-UNVERIFIED-Live-x86_64
+          path: out
+
+      - name: Download the boot verification record
+        uses: actions/download-artifact@v4
+        with:
+          name: JoshOS-VERIFIED-boot-evidence
+          path: evidence
+
+      - name: Re-verify the exact bytes before publishing
+        run: |
+          cd out
+          sha256sum -c SHA256SUMS
+          test "$(find . -maxdepth 1 -name 'josh-os-*.iso' -type f | wc -l)" -eq 1
+          grep -Fq "run=${{ github.run_id }}" ../evidence/VERIFIED.txt
+          cmp -s SHA256SUMS ../evidence/SHA256SUMS
+          test -s ../evidence/VERIFIED.txt
+
+      - name: Publish verified ISO release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          notes="release-notes.md"
+          {
+            printf 'Boot-verified JoshOS product live ISO.\n\n'
+            printf 'Verification run: %s/%s/actions/runs/%s\n' "${GITHUB_SERVER_URL}" "${GITHUB_REPOSITORY}" "${GITHUB_RUN_ID}"
+            printf 'Commit: %s\n\n' "${GITHUB_SHA}"
+            printf 'BIOS and UEFI boots passed, including the Wayland desktop and Firefox persistence checks.\n\n'
+            printf '```\n'
+            cat evidence/VERIFIED.txt
+            printf '```\n'
+          } > "$notes"
+          assets=(
+            out/josh-os-*.iso
+            out/SHA256SUMS
+            out/build-info
+            out/build-performance.env
+            evidence/VERIFIED.txt
+          )
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${assets[@]}" --clobber
+          else
+            gh release create "$TAG" "${assets[@]}" \
+              --verify-tag \
+              --title "JoshOS Product ISO ${TAG}" \
+              --notes-file "$notes"
+          fi
