@@ -1,4 +1,7 @@
 dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP MOZ_ENABLE_WAYLAND
+if [ -n "${JOSH_SAFE_GRAPHICS:-}" ]; then
+  dbus-update-activation-environment --systemd LIBGL_ALWAYS_SOFTWARE WLR_RENDERER WLR_NO_HARDWARE_CURSORS JOSH_SAFE_GRAPHICS || true
+fi
 systemctl --user start pipewire.service pipewire-pulse.service wireplumber.service &
 /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 &
 mako &

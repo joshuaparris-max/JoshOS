@@ -7,13 +7,21 @@ mkdir -p "$XDG_CONFIG_HOME" "$HOME/Downloads" "$HOME/Documents"
 if [[ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]]; then
   export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
 fi
-if grep -qiE 'qemu|bochs' /sys/class/dmi/id/sys_vendor; then
-  export WLR_RENDERER=pixman WLR_NO_HARDWARE_CURSORS=1 LIBGL_ALWAYS_SOFTWARE=1
+# shellcheck source=/usr/local/lib/josh-os/graphics-fallback
+. /usr/local/lib/josh-os/graphics-fallback
+read -r graphics_mode graphics_reason graphics_nomodeset < <(/usr/local/lib/josh-os/graphics-policy)
+joshos_export_graphics_mode "$graphics_mode"
+logger -t josh-os-session "JOSHOS_GRAPHICS mode=$graphics_mode reason=$graphics_reason"
+if [[ "$graphics_nomodeset" == 1 ]]; then
+  logger -t josh-os-session "JOSHOS_GRAPHICS_WARNING nomodeset=1 wayland_supported=unknown"
 fi
 logger -t josh-os-session "Starting labwc; runtime=${XDG_RUNTIME_DIR:-unset} session=${XDG_SESSION_ID:-unset}"
-for attempt in 1 2 3; do
-  if labwc -C /etc/xdg/labwc > >(systemd-cat -t labwc) 2>&1; then exit 0; fi
-  logger -t josh-os-session "labwc exited unsuccessfully (attempt $attempt)"
-  sleep 2
-done
+
+run_labwc() {
+  labwc -C /etc/xdg/labwc > >(systemd-cat -t labwc) 2>&1
+}
+
+if joshos_run_compositor "$graphics_mode" 3 run_labwc; then
+  exit 0
+fi
 exit 1

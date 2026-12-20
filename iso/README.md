@@ -72,6 +72,25 @@ for the simplest first test; UEFI can be enabled afterwards.
 Expected result: after the normal boot sequence, Josh OS fills the display and
 the browser chrome is hidden. Chromium is automatically relaunched if it exits.
 
+## Safe graphics and support export
+
+Both the BIOS and UEFI boot menus include an explicit **Safe Graphics** entry.
+It keeps KMS enabled and selects software compositor and client rendering with
+the software cursor; the default entry keeps hardware rendering. The session
+also retries a failed compositor with the software renderer instead of
+repeating the same hardware path. No menu entry adds `nomodeset`, and Wayland
+under `nomodeset` is not promised.
+
+Inside the live session, `josh-support-export` creates a local redacted
+`josh-os-support-<time>.tar.gz` with build and hardware information, filtered
+journal excerpts and an optional FedoraCrashDoctor-derived stability section.
+It needs no network, does not read serial, credential or personal-file sources,
+and is intended for review before sharing.
+
+See [Hardware diagnostics](../docs/product/HARDWARE_DIAGNOSTICS.md) for the
+exact policy, privacy boundary, tests and QEMU evidence. Physical T61 graphics
+reproduction remains blocked while the device is offline.
+
 ## Honest boundary
 
 A successful ISO build proves the image is structurally buildable. It does not

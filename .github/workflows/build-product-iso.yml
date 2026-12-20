@@ -84,7 +84,16 @@ jobs:
           bash -n scripts/smoke-wayland.sh
           bash -n iso/wayland/usr/local/bin/josh-os-session
           bash -n iso/wayland/usr/local/lib/josh-os/desktop-test
-          python -m py_compile scripts/prepare-live.py iso/wayland/usr/local/lib/josh-os/firefox-test
+          bash -n iso/wayland/usr/local/bin/josh-support-export
+          bash -n iso/wayland/usr/local/lib/josh-os/graphics-policy
+          bash -n iso/wayland/usr/local/lib/josh-os/graphics-fallback
+          bash -n scripts/smoke-safe-graphics.sh
+          python -m py_compile scripts/prepare-live.py scripts/boot_menu.py iso/wayland/usr/local/lib/josh-os/firefox-test iso/wayland/usr/local/lib/josh-os/support_export.py iso/wayland/usr/local/lib/josh-os/stability_checks.py
+          python -m unittest tests/test_prepare_live_boot_menu.py -v
+          python -m unittest tests/test_graphics_policy.py -v
+          python -m unittest tests/test_smoke_safe_graphics.py -v
+          python -m unittest tests/test_support_export.py -v
+          python -m unittest tests/test_stability_checks.py -v
 
       - name: Prepare package cache
         id: cache-week
@@ -212,9 +221,9 @@ jobs:
 
       - name: Prepare VM dependencies
         run: |
-          if ! command -v qemu-system-x86_64 >/dev/null || ! command -v mkfs.ext4 >/dev/null || ! command -v setfacl >/dev/null || ! test -f /usr/share/OVMF/OVMF_CODE_4M.fd || ! test -f /usr/share/OVMF/OVMF_VARS_4M.fd; then
+          if ! command -v qemu-system-x86_64 >/dev/null || ! command -v 7z >/dev/null || ! command -v mkfs.ext4 >/dev/null || ! command -v setfacl >/dev/null || ! test -f /usr/share/OVMF/OVMF_CODE_4M.fd || ! test -f /usr/share/OVMF/OVMF_VARS_4M.fd; then
             sudo apt-get update -qq
-            sudo apt-get install -y --no-install-recommends qemu-system-x86 e2fsprogs ovmf acl
+            sudo apt-get install -y --no-install-recommends qemu-system-x86 e2fsprogs ovmf acl p7zip-full
           fi
           if test -e /dev/kvm; then sudo setfacl -m u:"$(id -un)":rw /dev/kvm; fi
 
@@ -227,6 +236,11 @@ jobs:
           cat out/build-performance.env >> "$GITHUB_STEP_SUMMARY"
           cat out/boot-performance.env >> "$GITHUB_STEP_SUMMARY" || true
           exit "$status"
+
+      - name: Safe graphics software renderer boot
+        run: |
+          bash scripts/smoke-safe-graphics.sh "$(ls out/josh-os-*.iso | head -1)"
+          cat out/boot-performance.env >> "$GITHUB_STEP_SUMMARY" || true
 
       - name: Retain evidence even on failure
         if: always()
