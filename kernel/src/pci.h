@@ -36,6 +36,34 @@ typedef struct {
     uint8_t prefetchable;
 } pci_bar_t;
 
+typedef enum {
+    PCI_STORAGE_NONE = 0,
+    PCI_STORAGE_IDE,
+    PCI_STORAGE_AHCI,
+    PCI_STORAGE_NVME,
+    PCI_STORAGE_RAID,
+    PCI_STORAGE_OTHER
+} pci_storage_kind_t;
+
+typedef uint32_t (*pci_config_read32_fn)(void *context, uint8_t bus,
+                                         uint8_t device, uint8_t function,
+                                         uint8_t offset);
+
+typedef struct {
+    void *context;
+    pci_config_read32_fn read32;
+} pci_config_access_t;
+
+typedef struct {
+    uint32_t device_count;
+    uint32_t mass_storage_count;
+    uint32_t ahci_count;
+    uint32_t nvme_count;
+} pci_scan_summary_t;
+
+typedef void (*pci_device_visitor_fn)(const pci_device_t *device,
+                                      void *context);
+
 uint32_t pci_config_address(uint8_t bus, uint8_t device,
                             uint8_t function, uint8_t offset);
 uint32_t pci_config_read32(uint8_t bus, uint8_t device,
@@ -48,6 +76,10 @@ void pci_config_write16(uint8_t bus, uint8_t device,
                         uint8_t function, uint8_t offset, uint16_t value);
 
 void pci_init(void);
+pci_storage_kind_t pci_classify_storage(const pci_device_t *device);
+pci_status_t pci_scan(const pci_config_access_t *access,
+                      pci_scan_summary_t *summary,
+                      pci_device_visitor_fn visitor, void *visitor_context);
 uint32_t pci_device_count(void);
 const pci_device_t *pci_device_at(uint32_t index);
 const pci_device_t *pci_find_device(uint16_t vendor_id, uint16_t device_id);

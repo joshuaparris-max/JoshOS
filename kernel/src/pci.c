@@ -13,6 +13,14 @@
 #define PCI_COMMAND_MEMORY     0x0002u
 #define PCI_COMMAND_BUS_MASTER 0x0004u
 
+#define PCI_CLASS_MASS_STORAGE 0x01u
+#define PCI_SUBCLASS_IDE       0x01u
+#define PCI_SUBCLASS_RAID      0x04u
+#define PCI_SUBCLASS_SATA      0x06u
+#define PCI_SUBCLASS_NVM       0x08u
+#define PCI_PROGIF_AHCI        0x01u
+#define PCI_PROGIF_NVME        0x02u
+
 static pci_device_t devices[PCI_MAX_DEVICES];
 static uint32_t device_count;
 
@@ -56,25 +64,48 @@ void pci_config_write16(uint8_t bus, uint8_t device,
     outl(PCI_CONFIG_DATA, current);
 }
 
-static void read_bars(uint8_t bus, uint8_t slot, uint8_t function,
-                      pci_device_t *out) {
+pci_storage_kind_t pci_classify_storage(const pci_device_t *device) {
+    if (!device || device->class_code != PCI_CLASS_MASS_STORAGE) {
+        return PCI_STORAGE_NONE;
+    }
+
+    if (device->subclass == PCI_SUBCLASS_SATA &&
+        device->prog_if == PCI_PROGIF_AHCI) {
+        return PCI_STORAGE_AHCI;
+    }
+    if (device->subclass == PCI_SUBCLASS_NVM &&
+        device->prog_if == PCI_PROGIF_NVME) {
+        return PCI_STORAGE_NVME;
+    }
+    if (device->subclass == PCI_SUBCLASS_IDE) return PCI_STORAGE_IDE;
+    if (device->subclass == PCI_SUBCLASS_RAID) return PCI_STORAGE_RAID;
+    return PCI_STORAGE_OTHER;
+}
+
+static uint32_t read32(const pci_config_access_t *access, uint8_t bus,
+                       uint8_t slot, uint8_t function, uint8_t offset) {
+    return access->read32(access->context, bus, slot, function, offset);
+}
+
+static void read_bars(const pci_config_access_t *access, uint8_t bus,
+                      uint8_t slot, uint8_t function, pci_device_t *out) {
     for (uint8_t i = 0; i < 6; ++i) out->bars[i] = 0;
     if ((out->header_type & PCI_HEADER_TYPE_MASK) != PCI_HEADER_NORMAL) return;
     for (uint8_t i = 0; i < 6; ++i) {
-        out->bars[i] = pci_config_read32(
-            bus, slot, function, (uint8_t)(0x10u + i * 4u));
+        out->bars[i] = read32(
+            access, bus, slot, function, (uint8_t)(0x10u + i * 4u));
     }
 }
 
-static int read_function(uint8_t bus, uint8_t slot, uint8_t function,
-                         pci_device_t *out) {
-    uint32_t id = pci_config_read32(bus, slot, function, 0x00);
+static int read_function(const pci_config_access_t *access, uint8_t bus,
+                         uint8_t slot, uint8_t function, pci_device_t *out) {
+    uint32_t id = read32(access, bus, slot, function, 0x00);
     uint16_t vendor = (uint16_t)id;
     if (vendor == PCI_VENDOR_NONE) return 0;
 
-    uint32_t class_revision = pci_config_read32(bus, slot, function, 0x08);
-    uint32_t header = pci_config_read32(bus, slot, function, 0x0c);
-    uint32_t interrupt = pci_config_read32(bus, slot, function, 0x3c);
+    uint32_t class_revision = read32(access, bus, slot, function, 0x08);
+    uint32_t header = read32(access, bus, slot, function, 0x0c);
+    uint32_t interrupt = read32(access, bus, slot, function, 0x3c);
 
     out->bus = bus;
     out->device = slot;
@@ -88,7 +119,7 @@ static int read_function(uint8_t bus, uint8_t slot, uint8_t function,
     out->header_type = (uint8_t)(header >> 16);
     out->interrupt_line = (uint8_t)interrupt;
     out->interrupt_pin = (uint8_t)(interrupt >> 8);
-    read_bars(bus, slot, function, out);
+    read_bars(access, bus, slot, function, out);
     return 1;
 }
 
@@ -96,29 +127,82 @@ static void append_device(const pci_device_t *device) {
     if (device_count < PCI_MAX_DEVICES) devices[device_count++] = *device;
 }
 
-static void scan_extra_functions(uint8_t bus, uint8_t slot) {
+static void record_device(const pci_device_t *device,
+                          pci_scan_summary_t *summary,
+                          pci_device_visitor_fn visitor,
+                          void *visitor_context) {
+    ++summary->device_count;
+
+    pci_storage_kind_t storage = pci_classify_storage(device);
+    if (storage != PCI_STORAGE_NONE) {
+        ++summary->mass_storage_count;
+        if (storage == PCI_STORAGE_AHCI) ++summary->ahci_count;
+        if (storage == PCI_STORAGE_NVME) ++summary->nvme_count;
+    }
+
+    if (visitor) visitor(device, visitor_context);
+}
+
+static void scan_extra_functions(const pci_config_access_t *access,
+                                 uint8_t bus, uint8_t slot,
+                                 pci_scan_summary_t *summary,
+                                 pci_device_visitor_fn visitor,
+                                 void *visitor_context) {
     for (uint8_t function = 1; function < 8u; ++function) {
         pci_device_t found;
-        if (read_function(bus, slot, function, &found)) append_device(&found);
+        if (read_function(access, bus, slot, function, &found)) {
+            record_device(&found, summary, visitor, visitor_context);
+        }
     }
 }
 
-static void scan_slot(uint8_t bus, uint8_t slot) {
+static void scan_slot(const pci_config_access_t *access, uint8_t bus,
+                      uint8_t slot, pci_scan_summary_t *summary,
+                      pci_device_visitor_fn visitor, void *visitor_context) {
     pci_device_t first;
-    if (!read_function(bus, slot, 0, &first)) return;
-    append_device(&first);
+    if (!read_function(access, bus, slot, 0, &first)) return;
+    record_device(&first, summary, visitor, visitor_context);
     if ((first.header_type & PCI_HEADER_MULTIFUNCTION) != 0) {
-        scan_extra_functions(bus, slot);
+        scan_extra_functions(
+            access, bus, slot, summary, visitor, visitor_context);
     }
+}
+
+pci_status_t pci_scan(const pci_config_access_t *access,
+                      pci_scan_summary_t *summary,
+                      pci_device_visitor_fn visitor, void *visitor_context) {
+    if (!access || !access->read32 || !summary) return PCI_BAD_ARGUMENT;
+
+    *summary = (pci_scan_summary_t){0};
+    for (uint16_t bus = 0; bus < 256u; ++bus) {
+        for (uint8_t slot = 0; slot < 32u; ++slot) {
+            scan_slot(access, (uint8_t)bus, slot, summary, visitor,
+                      visitor_context);
+        }
+    }
+    return PCI_OK;
+}
+
+static uint32_t host_config_read32(void *context, uint8_t bus, uint8_t device,
+                                   uint8_t function, uint8_t offset) {
+    (void)context;
+    return pci_config_read32(bus, device, function, offset);
+}
+
+static void append_visitor(const pci_device_t *device, void *context) {
+    (void)context;
+    append_device(device);
 }
 
 void pci_init(void) {
     device_count = 0;
-    for (uint16_t bus = 0; bus < 256u; ++bus) {
-        for (uint8_t slot = 0; slot < 32u; ++slot) {
-            scan_slot((uint8_t)bus, slot);
-        }
-    }
+
+    pci_config_access_t access = {
+        .context = 0,
+        .read32 = host_config_read32
+    };
+    pci_scan_summary_t summary;
+    (void)pci_scan(&access, &summary, append_visitor, 0);
 }
 
 uint32_t pci_device_count(void) {
