@@ -44,7 +44,7 @@ The ambition is to push the Josh-owned boundary downward over time without compr
 
 ## Progress checklist — all 38 phases (evidence index)
 
-**Evidence checkpoint: 20 December 2026.** **9/38 phases fully checked; 175/465 phase subtasks checked.** These are task counts, not percentages of engineering effort. Phase boxes now close only when every listed required subtask is checked; earlier first-milestone successes remain recorded in their nested tasks (including phases 1 and 11). Checked subtasks retain the detailed roadmap's recorded status or cite verified evidence. Unchecked includes partial, not yet implemented, and not yet reconciled; it does not imply that no code exists. Existing original task IDs are preserved; Pn.xx are stable master checklist references, not new duplicate engineering work. Use the linked source roadmaps for detailed requirements; their old checkboxes are historical snapshots, not independent live ledgers. Generate this index's derived counts from its task rows. Physical validation is separate from QEMU. Phase 37 is optional. Product and integration gates below are separate and are not included in the phase subtask count.
+**Evidence checkpoint: 20 December 2026.** **9/38 phases fully checked; 177/465 phase subtasks checked.** These are task counts, not percentages of engineering effort. Phase boxes now close only when every listed required subtask is checked; earlier first-milestone successes remain recorded in their nested tasks (including phases 1 and 11). Checked subtasks retain the detailed roadmap's recorded status or cite verified evidence. Unchecked includes partial, not yet implemented, and not yet reconciled; it does not imply that no code exists. Existing original task IDs are preserved; Pn.xx are stable master checklist references, not new duplicate engineering work. Use the linked source roadmaps for detailed requirements; their old checkboxes are historical snapshots, not independent live ledgers. Generate this index's derived counts from its task rows. Physical validation is separate from QEMU. Phase 37 is optional. Product and integration gates below are separate and are not included in the phase subtask count.
 
 ### Contracts and boot
 
@@ -196,29 +196,29 @@ The ambition is to push the Josh-owned boundary downward over time without compr
   - [ ] **P10.09** — **UN-20261024-152-0214** basic signals/events only if the Josh process model needs them.
   - [x] **P10.10** — Run two isolated native tasks with distinct address spaces, scheduling, exit and fault recovery. — Two READY Ring 3 tasks with independent frames at identical user virtual addresses, contained fault and successful exit/reap, blocked wait/wake, and bounded BSP timer preemption against a non-yielding task ([main CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50618778932)); general SMP scheduling remains open.
 - [ ] **Phase 11 — User/kernel boundary:** Ring 3 + syscall ABI. First native ELF64 Ring 3 program, syscall and successful exit verified: [merged ELF bootstrap PR #33](https://github.com/joshuaparris-max/JoshOS/pull/33), [native post-merge CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50580897535). General ELF loader and full ABI are not complete. **Detailed tasks:** [Kernel K10](KERNEL_ROADMAP.md), [Kernel K11](KERNEL_ROADMAP.md). **First milestone verified; remaining phase-level tasks are tracked below.**
-  - **Subtasks: 2/8 checked.** Source: [Kernel roadmap](KERNEL_ROADMAP.md) K10.
+  - **Subtasks: 3/8 checked.** Source: [Kernel roadmap](KERNEL_ROADMAP.md) K10.
   - [x] **P11.01** — Execute first native ELF64 Ring 3 bootstrap with validated page permissions, syscall and successful exit — [native CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50580897535)
   - [ ] **P11.02** — **UN-20261024-152-0222** explicit syscall numbering/versioning.
   - [ ] **P11.03** — **UN-20261024-152-0223** argument validation.
   - [x] **P11.04** — **UN-20261024-152-0224** user-pointer validation/copy helpers. — Shared bounded copy-in/out, whole-range validation and kernel bounce buffers for the existing non-preemptible syscall/mapping contract; negative Ring 3 tests include invalid, overflowing, read-only and cross-page buffers ([main CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50618241588)). Concurrent mapping pinning remains future work.
   - [ ] **P11.05** — **UN-20261024-152-0225** stable error model.
-  - [ ] **P11.06** — **UN-20261024-152-0226** capability/handle model groundwork.
+  - [x] **P11.06** — **UN-20261024-152-0226** capability/handle model groundwork. — Bounded process-owned opaque handle table; non-reused tokens, rights attenuation, close/reset and cross-table denial tests; static console/input grants enforced at the syscall boundary ([PR #91](https://github.com/joshuaparris-max/JoshOS/pull/91), [exact kernel CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50619098815)). General file/IPC handles and public handle API remain open.
   - [ ] **P11.07** — **UN-20261024-152-0227** generated or shared syscall definitions where practical.
   - [ ] **P11.08** — **UN-20261024-152-0228** ABI tests.
 
 ### Native userspace and desktop
 
-- [ ] **Phase 12 — Init/services:** Josh init + logging/service supervisor. General executable loading, native init, service supervisor and logging remain. **Detailed tasks:** [Kernel K11](KERNEL_ROADMAP.md).
-  - **Subtasks: 1/10 checked.** Source: [Kernel roadmap](KERNEL_ROADMAP.md) K11.
+- [ ] **Phase 12 — Init/services:** Josh init + logging/service supervisor. Bounded in-memory static ELF64 multi-segment loading with rollback is verified. General executable launch, native init, service supervisor and logging remain. **Detailed tasks:** [Kernel K11](KERNEL_ROADMAP.md).
+  - **Subtasks: 2/10 checked.** Source: [Kernel roadmap](KERNEL_ROADMAP.md) K11.
   - [x] **P12.01** — Single-page ELF bootstrap verified; not a general executable loader — [native CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50580897535)
-  - [ ] **P12.02** — **UN-20261024-152-0236** executable loader.
+  - [ ] **P12.02** — **UN-20261024-152-0236** executable loader. — Bounded static ET_EXEC image loading now verified by P12.09; general runtime/file-backed executable launch remains open.
   - [ ] **P12.03** — **UN-20261024-152-0237** first userspace init.
   - [ ] **P12.04** — **UN-20261024-152-0238** service supervisor.
   - [ ] **P12.05** — **UN-20261024-152-0239** logging service.
   - [ ] **P12.06** — **UN-20261024-152-0240** shell moved out of the kernel.
   - [ ] **P12.07** — **UN-20261024-152-0241** session service.
   - [ ] **P12.08** — **UN-20261024-152-0242** recovery/rescue target.
-  - [ ] **P12.09** — Map multiple ELF PT_LOAD segments with correct page permissions, BSS, guarded stack and failure cleanup.
+  - [x] **P12.09** — Map multiple ELF PT_LOAD segments with correct page permissions, BSS, guarded stack and failure cleanup. — Two independently loaded static ELF64 images, RX code, RW/NX data and zeroed BSS, unmapped stack guard, forced partial-allocation rollback and full reap/reclamation verified ([exact kernel CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50619098815)). Bounded BSP-only in-memory loading, not a filesystem/runtime loader.
   - [ ] **P12.10** — Launch native init from a validated image and verify service startup, supervision and failure handling.
 - [ ] **Phase 13 — Storage:** QEMU block driver + partitions + filesystem. Partial — block API, PCI storage discovery, AHCI driver/runtime, partition parsing, VFS/mounts, caching, flush semantics and the persistent cross-reboot file proof are verified; NVMe I/O and the filesystem decision remain. **Detailed tasks:** [Kernel K12](KERNEL_ROADMAP.md).
   - **Subtasks: 10/12 checked.** Source: [Kernel roadmap](KERNEL_ROADMAP.md) K12.
