@@ -62,7 +62,7 @@ int main(void) {
 
     valid_info(&info, entries, framebuffer);
     info.framebuffer.address = 0xe0000000u;
-    expect("valid boot info", boot_josh_context_init(&context, &info) == BOOT_OK);
+    expect("valid boot info", boot_josh_context_init(&context, &info, UINT64_MAX) == BOOT_OK);
     expect("usable memory", context.usable_memory_mib == 64);
     expect("memory map count", context.memory_map_count == 2);
     expect("usable region copied",
@@ -85,53 +85,119 @@ int main(void) {
 
     valid_info(&info, entries, framebuffer);
     info.magic ^= 1;
-    expect("bad magic rejected", boot_josh_context_init(&context, &info) == BOOT_INVALID_BOOT_INFO);
+    expect("bad magic rejected", boot_josh_context_init(&context, &info, UINT64_MAX) == BOOT_INVALID_BOOT_INFO);
 
     valid_info(&info, entries, framebuffer);
     info.flags &= ~JOSH_BOOT_FLAG_MEMORY_MAP;
-    expect("missing required map flag rejected", boot_josh_context_init(&context, &info) == BOOT_INVALID_BOOT_INFO);
+    expect("missing required map flag rejected", boot_josh_context_init(&context, &info, UINT64_MAX) == BOOT_INVALID_BOOT_INFO);
 
     valid_info(&info, entries, framebuffer);
     info.framebuffer.address = 0xe0000000u;
     info.framebuffer.pitch = 4;
-    expect("bad framebuffer pitch rejected", boot_josh_context_init(&context, &info) == BOOT_UNSUPPORTED_FRAMEBUFFER);
+    expect("bad framebuffer pitch rejected", boot_josh_context_init(&context, &info, UINT64_MAX) == BOOT_UNSUPPORTED_FRAMEBUFFER);
 
     valid_info(&info, entries, framebuffer);
     info.framebuffer.address = 0xe0000000u;
     info.rsdp_phys = 0;
     expect("advertised RSDP without pointer rejected",
-           boot_josh_context_init(&context, &info) == BOOT_INVALID_BOOT_INFO);
+           boot_josh_context_init(&context, &info, UINT64_MAX) == BOOT_INVALID_BOOT_INFO);
 
     valid_info(&info, entries, framebuffer);
     info.framebuffer.address = 0xe0000000u;
     info.smbios_phys = 0;
     expect("advertised SMBIOS without pointer rejected",
-           boot_josh_context_init(&context, &info) == BOOT_INVALID_BOOT_INFO);
+           boot_josh_context_init(&context, &info, UINT64_MAX) == BOOT_INVALID_BOOT_INFO);
 
     valid_info(&info, entries, framebuffer);
     info.framebuffer.address = 0xe0000000u;
     info.command_line_address = 0;
     expect("advertised command line without pointer rejected",
-           boot_josh_context_init(&context, &info) == BOOT_INVALID_BOOT_INFO);
+           boot_josh_context_init(&context, &info, UINT64_MAX) == BOOT_INVALID_BOOT_INFO);
 
     valid_info(&info, entries, framebuffer);
     info.framebuffer.address = 0xe0000000u;
     info.command_line_length = BOOT_COMMAND_LINE_MAX + 1u;
     expect("oversized command line rejected",
-           boot_josh_context_init(&context, &info) == BOOT_INVALID_BOOT_INFO);
+           boot_josh_context_init(&context, &info, UINT64_MAX) == BOOT_INVALID_BOOT_INFO);
 
     valid_info(&info, entries, framebuffer);
     info.framebuffer.address = 0xe0000000u;
     entries[1].length = 0;
     expect("zero-length map accepted",
-           boot_josh_context_init(&context, &info) == BOOT_OK);
+           boot_josh_context_init(&context, &info, UINT64_MAX) == BOOT_OK);
     expect("zero-length region skipped", context.memory_map_count == 1);
 
     valid_info(&info, entries, framebuffer);
     info.framebuffer.address = 0xe0000000u;
     entries[0].base = UINT64_MAX - 10;
     entries[0].length = 20;
-    expect("overflowing memory entry rejected", boot_josh_context_init(&context, &info) == BOOT_INVALID_BOOT_INFO);
+    expect("overflowing memory entry rejected", boot_josh_context_init(&context, &info, UINT64_MAX) == BOOT_INVALID_BOOT_INFO);
+
+
+    valid_info(&info, entries, framebuffer);
+    info.abi_major++;
+    expect("unknown major rejected", boot_josh_context_init(&context, &info, UINT64_MAX) == BOOT_INVALID_BOOT_INFO);
+
+    valid_info(&info, entries, framebuffer);
+    info.abi_minor = 0;
+    expect("old minor rejected", boot_josh_context_init(&context, &info, UINT64_MAX) == BOOT_INVALID_BOOT_INFO);
+
+    valid_info(&info, entries, framebuffer);
+    info.total_size = sizeof(info) - 1;
+    expect("short record rejected", boot_josh_context_init(&context, &info, UINT64_MAX) == BOOT_INVALID_BOOT_INFO);
+
+    struct { JoshBootInfo info; uint64_t extra; } extended;
+    valid_info(&extended.info, entries, framebuffer);
+    extended.info.framebuffer.address = 0xe0000000u;
+    extended.info.abi_minor++;
+    extended.info.total_size = sizeof(extended);
+    extended.info.flags |= (1u << 15);
+    extended.extra = UINT64_C(0x12345678);
+    expect("forward optional extension accepted",
+           boot_josh_context_init(&context, &extended.info, UINT64_MAX) == BOOT_OK);
+    extended.info.flags |= (1u << 16);
+    expect("unknown required extension rejected",
+           boot_josh_context_init(&context, &extended.info, UINT64_MAX) == BOOT_INVALID_BOOT_INFO);
+
+    expect("out of map record rejected before dereference",
+           boot_josh_context_init(&context, (const JoshBootInfo *)(uintptr_t)JOSH_BOOT_PHYSICAL_LIMIT,
+                                  JOSH_BOOT_PHYSICAL_LIMIT) == BOOT_INVALID_BOOT_INFO);
+    valid_info(&info, entries, framebuffer);
+    info.memory_map_address = UINT64_MAX - 8;
+    expect("overflowing map pointer rejected before dereference",
+           boot_josh_context_init(&context, &info, UINT64_MAX) == BOOT_NO_MEMORY_MAP);
+
+    valid_info(&info, entries, framebuffer);
+    info.framebuffer.address = 0xe0000000u;
+    info.command_line_address = UINT64_MAX - 2;
+    expect("overflowing command line rejected before dereference",
+           boot_josh_context_init(&context, &info, UINT64_MAX) == BOOT_INVALID_BOOT_INFO);
+
+    valid_info(&info, entries, framebuffer);
+    info.framebuffer.address = 0xe0000000u;
+    info.kernel_entry = info.kernel_virt_end;
+    expect("entry outside image rejected", boot_josh_context_init(&context, &info, UINT64_MAX) == BOOT_INVALID_BOOT_INFO);
+
+    valid_info(&info, entries, framebuffer);
+    info.framebuffer.address = 0xe0000000u;
+    info.framebuffer.red_mask_shift = info.framebuffer.green_mask_shift;
+    expect("overlapping RGB masks rejected",
+           boot_josh_context_init(&context, &info, UINT64_MAX) == BOOT_UNSUPPORTED_FRAMEBUFFER);
+
+    valid_info(&info, entries, framebuffer);
+    info.framebuffer.address = 0xe0000000u;
+    info.rsdp_phys = JOSH_BOOT_PHYSICAL_LIMIT - 1;
+    expect("RSDP beyond identity map rejected", boot_josh_context_init(&context, &info, UINT64_MAX) == BOOT_INVALID_BOOT_INFO);
+
+    valid_info(&info, entries, framebuffer);
+    info.framebuffer.address = 0xe0000000u;
+    info.flags = JOSH_BOOT_FLAG_MEMORY_MAP | JOSH_BOOT_FLAG_FRAMEBUFFER;
+    info.rsdp_phys = 0;
+    info.smbios_phys = 0;
+    info.command_line_address = 0;
+    info.command_line_length = 0;
+    expect("minimum required fields accepted", boot_josh_context_init(&context, &info, UINT64_MAX) == BOOT_OK);
+    expect("absent optionals zeroed", !context.rsdp_phys && !context.smbios_phys && !context.command_line[0]);
 
     if (failures) return 1;
     puts("Josh Boot Protocol adapter tests passed");

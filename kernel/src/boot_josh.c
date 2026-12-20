@@ -2,7 +2,13 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define FOUR_GIB UINT64_C(0x100000000)
+#define FOUR_GIB JOSH_BOOT_PHYSICAL_LIMIT
+
+/* Host fixtures can supply a different accessible limit for real host buffers.
+ * The production dispatcher always supplies the 4 GiB identity-map limit. */
+static int accessible(uint64_t address, uint64_t length, uint64_t limit) {
+    return address != 0 && length != 0 && address < limit && length <= limit - address;
+}
 
 static int add_overflows_u64(uint64_t a, uint64_t b) {
     return UINT64_MAX - a < b;
@@ -30,6 +36,10 @@ static boot_status_t validate_framebuffer(const JoshFramebufferInfo *fb) {
         !mask_valid(fb->blue_mask_size, fb->blue_mask_shift)) {
         return BOOT_UNSUPPORTED_FRAMEBUFFER;
     }
+    uint64_t red = ((UINT64_C(1) << fb->red_mask_size) - 1) << fb->red_mask_shift;
+    uint64_t green = ((UINT64_C(1) << fb->green_mask_size) - 1) << fb->green_mask_shift;
+    uint64_t blue = ((UINT64_C(1) << fb->blue_mask_size) - 1) << fb->blue_mask_shift;
+    if ((red & green) || (red & blue) || (green & blue)) return BOOT_UNSUPPORTED_FRAMEBUFFER;
     return BOOT_OK;
 }
 
@@ -48,14 +58,17 @@ static boot_memory_type_t map_memory_type(uint32_t type) {
 static boot_status_t copy_memory_map(
     boot_context_t *context,
     const JoshBootInfo *info,
-    uint64_t *usable_bytes_out
+    uint64_t *usable_bytes_out, uint64_t accessible_limit
 ) {
     if (!context || !info || !usable_bytes_out ||
         info->memory_map_address == 0 || info->memory_map_entries == 0 ||
         info->memory_map_entries > JOSH_BOOT_MAX_MEMORY_ENTRIES ||
         info->memory_map_entries > BOOT_MEMORY_MAX_ENTRIES ||
         info->memory_map_entry_size < sizeof(JoshMemoryMapEntry) ||
-        info->memory_map_entry_size > 4096u) {
+        info->memory_map_entry_size > 4096u ||
+        !accessible(info->memory_map_address,
+                    (uint64_t)info->memory_map_entries * info->memory_map_entry_size,
+                    accessible_limit)) {
         return BOOT_NO_MEMORY_MAP;
     }
 
@@ -98,14 +111,15 @@ static boot_status_t copy_memory_map(
 
 static boot_status_t copy_command_line(
     boot_context_t *context,
-    const JoshBootInfo *info
+    const JoshBootInfo *info, uint64_t accessible_limit
 ) {
     context->command_line[0] = '\0';
     if ((info->flags & JOSH_BOOT_FLAG_CMDLINE) == 0) return BOOT_OK;
 
     if (info->command_line_address == 0 ||
         info->command_line_length == 0 ||
-        info->command_line_length > BOOT_COMMAND_LINE_MAX) {
+        info->command_line_length > BOOT_COMMAND_LINE_MAX ||
+        !accessible(info->command_line_address, info->command_line_length, accessible_limit)) {
         return BOOT_INVALID_BOOT_INFO;
     }
 
@@ -119,33 +133,38 @@ static boot_status_t copy_command_line(
     return BOOT_OK;
 }
 
-boot_status_t boot_josh_context_init(boot_context_t *context, const JoshBootInfo *info) {
-    if (!context || !info) return BOOT_INVALID_BOOT_INFO;
+boot_status_t boot_josh_context_init(boot_context_t *context, const JoshBootInfo *info,
+                                     uint64_t accessible_limit) {
+    if (!context || !accessible((uintptr_t)info, sizeof(JoshBootInfo), accessible_limit))
+        return BOOT_INVALID_BOOT_INFO;
     if (info->magic != JOSH_BOOT_INFO_MAGIC || info->abi_major != JOSH_BOOT_ABI_MAJOR ||
-        info->abi_minor < JOSH_BOOT_ABI_MINOR || info->total_size < sizeof(JoshBootInfo)) {
+        info->abi_minor < JOSH_BOOT_ABI_MINOR || info->total_size < sizeof(JoshBootInfo) ||
+        !accessible((uintptr_t)info, info->total_size, accessible_limit) ||
+        (info->flags & JOSH_BOOT_REQUIRED_EXTENSION_MASK) != 0) {
         return BOOT_INVALID_BOOT_INFO;
     }
     const uint32_t required = JOSH_BOOT_FLAG_MEMORY_MAP | JOSH_BOOT_FLAG_FRAMEBUFFER;
     if ((info->flags & required) != required) return BOOT_INVALID_BOOT_INFO;
-    if (info->kernel_phys_start >= info->kernel_phys_end ||
-        info->kernel_virt_start >= info->kernel_virt_end || info->kernel_entry == 0) {
+    if (info->kernel_phys_start >= info->kernel_phys_end || info->kernel_phys_end > FOUR_GIB ||
+        info->kernel_virt_start >= info->kernel_virt_end ||
+        info->kernel_entry < info->kernel_virt_start || info->kernel_entry >= info->kernel_virt_end) {
         return BOOT_INVALID_BOOT_INFO;
     }
 
     uint64_t usable_bytes = 0;
-    boot_status_t status = copy_memory_map(context, info, &usable_bytes);
+    boot_status_t status = copy_memory_map(context, info, &usable_bytes, accessible_limit);
     if (status != BOOT_OK) return status;
     status = validate_framebuffer(&info->framebuffer);
     if (status != BOOT_OK) return status;
 
-    if ((info->flags & JOSH_BOOT_FLAG_RSDP) != 0 && info->rsdp_phys == 0) {
+    if ((info->flags & JOSH_BOOT_FLAG_RSDP) != 0 && !accessible(info->rsdp_phys, 20, FOUR_GIB)) {
         return BOOT_INVALID_BOOT_INFO;
     }
-    if ((info->flags & JOSH_BOOT_FLAG_SMBIOS) != 0 && info->smbios_phys == 0) {
+    if ((info->flags & JOSH_BOOT_FLAG_SMBIOS) != 0 && !accessible(info->smbios_phys, 4, FOUR_GIB)) {
         return BOOT_INVALID_BOOT_INFO;
     }
 
-    status = copy_command_line(context, info);
+    status = copy_command_line(context, info, accessible_limit);
     if (status != BOOT_OK) return status;
 
     context->framebuffer.address = (void *)(uintptr_t)info->framebuffer.address;

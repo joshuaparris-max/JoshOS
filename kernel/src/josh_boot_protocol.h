@@ -18,6 +18,7 @@
 #define JOSH_BOOT_FLAG_LOADER_NAME (1u << 5)
 
 #define JOSH_FIRMWARE_LEGACY_BIOS 1u
+#define JOSH_FIRMWARE_UEFI        2u
 
 #define JOSH_MEMORY_USABLE            1u
 #define JOSH_MEMORY_RESERVED          2u
