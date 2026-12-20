@@ -1023,3 +1023,6 @@ A credible full-stack claim requires:
 The original milestone — JoshBootloader enters the canonical x86-64 Josh kernel without Limine in QEMU — has been demonstrated. The native ELF64 bootstrap and product BIOS/UEFI acceptance have also passed. The next native milestone is a general multi-page ELF loader and multiple isolated processes; the parallel firmware milestone is the verified coreboot-to-JoshBootloader-to-kernel chain. The product milestone is physical live USB verification before permanent installation.
 
 Follow the progress checklist above and the detailed roadmaps; do not repeat already verified work or treat virtual tests as physical hardware certification.
+
+## Cross-portfolio reuse constraint (2026-12-20)
+Consult [PORTFOLIO_INTEGRATION.md](product/PORTFOLIO_INTEGRATION.md) before selecting a new implementation task. Preserve existing phase/UN IDs and evidence; product PORT/HW/UX/SIG work is tracked separately and does not alter the native denominator. Use existing build coordination and verification contracts where supported; native kernel drivers/services still require native implementations and evidence. Run portfolio capability review and Linux-backed hardware recovery alongside independent native tasks. No new completion is asserted by this documentation update.
