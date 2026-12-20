@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "registry": {
     "repo": "joshualparris/JoshMemory",
     "commit": "97acdc6170827a54cf3bc16e410b8997f43bbf7b",
@@ -21,7 +21,9 @@
         "manifest.webmanifest": "60e8ac88f6fd5f543fb49857fcc99a51b65e6c24",
         "sw.js": "2d90e9ae291dbcb31b851c7dd71990165051071b",
         "LICENSE": "d6b0340f9f8a0c47c9c44bca829f05b5b3c41e49"
-      }
+      },
+      "licence": "MIT",
+      "classification": "offline-capable"
     },
     {
       "id": "parris-tech-services-marsh",
@@ -37,7 +39,9 @@
         "manifest.webmanifest": "18910c7e2f3c48eb8730047354eba3d4bcad3e55",
         "sw.js": "ad8e4f06d270518417765c59c6ddc1a6c7ce25af",
         "LICENSE": "d6b0340f9f8a0c47c9c44bca829f05b5b3c41e49"
-      }
+      },
+      "licence": "MIT",
+      "classification": "offline-capable"
     },
     {
       "id": "parris-tech-services-breach-command",
@@ -56,7 +60,9 @@
         "icons/favicon.svg": "ecff204ace387ac7aa30c35438ee0c7fb3632e0c",
         "icons/icon-192.svg": "95c5281252265184cca2b848ca63cfd759e94513",
         "icons/icon-512.svg": "614cbbfbd08f9586053db9a1c9ffe6d7d3c1972c"
-      }
+      },
+      "licence": "MIT",
+      "classification": "offline-capable"
     },
     {
       "id": "parris-tech-services-lantern-road",
@@ -84,7 +90,21 @@
         "assets/ui/effects/fog-wash.svg": "f2d491f58ae31bacc99c5872dda3dea0867abc16",
         "assets/ui/effects/sacred-halo.svg": "15f09726e6a46eb7a1ba9a9e4339c7cf70554c6d",
         "README.md": "b21d7862b0ad199683675dd05b37f6ff85cb6670"
-      }
+      },
+      "licence": "MIT",
+      "classification": "offline-capable"
+    }
+  ],
+  "launchers": [
+    {
+      "id": "joshsuite-online-catalogue",
+      "name": "JoshSuite \u2014 online catalogue",
+      "classification": "cloud-dependent",
+      "url": "https://joshhub-gold.vercel.app/estate",
+      "requires": [
+        "network",
+        "sign-in"
+      ]
     }
   ]
 }
