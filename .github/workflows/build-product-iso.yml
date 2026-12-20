@@ -315,11 +315,11 @@ jobs:
             out/build-performance.env
             evidence/VERIFIED.txt
           )
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "${assets[@]}" --clobber
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
           else
             gh release create "$TAG" "${assets[@]}" \
-              --verify-tag \
+              --repo "$GITHUB_REPOSITORY" \
               --title "JoshOS Product ISO ${TAG}" \
               --notes-file "$notes"
           fi
