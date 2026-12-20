@@ -14,6 +14,7 @@ typedef struct thread {
     uint64_t id;
     thread_state_t state;
     uint64_t switches;
+    uint64_t waiting_on;
     thread_entry_t entry;
     void *argument;
     uint64_t stack_base;
@@ -117,6 +118,7 @@ void scheduler_init(void) {
         threads[i].id = 0;
         threads[i].saved_rsp = 0;
         threads[i].switches = 0;
+        threads[i].waiting_on = 0;
         threads[i].entry = 0;
         threads[i].argument = 0;
         threads[i].address_space_root = 0;
@@ -127,6 +129,7 @@ void scheduler_init(void) {
     bootstrap_thread.id = SCHEDULER_BOOTSTRAP_ID;
     bootstrap_thread.state = THREAD_RUNNING;
     bootstrap_thread.switches = 0;
+    bootstrap_thread.waiting_on = 0;
     bootstrap_thread.entry = 0;
     bootstrap_thread.argument = 0;
     const paging_address_space_t *kernel_space =
@@ -167,6 +170,7 @@ static int scheduler_create_thread(
         thread->id = next_id++;
         thread->state = THREAD_READY;
         thread->switches = 0;
+        thread->waiting_on = 0;
         thread->entry = entry;
         thread->argument = argument;
         thread->address_space_root = address_space_root;
@@ -224,6 +228,47 @@ void scheduler_yield(void) {
     context_switch(&previous->saved_rsp, next->saved_rsp);
 }
 
+/* Cooperative CPU-local scheduling only. No IRQ handler or foreign CPU
+ * changes this queue. The check, block and wake cannot interleave with
+ * target exit until context_switch. Revisit under preemption. */
+int scheduler_wait_thread(uint64_t target_id) {
+    thread_t *previous = current;
+    thread_t *target = find_thread_by_id(target_id);
+    if (!previous || previous->state != THREAD_RUNNING || !target ||
+        target == previous || target->state == THREAD_UNUSED) return 0;
+    if (target->state == THREAD_DEAD) return 1;
+    thread_t *cursor = target;
+    for (uint32_t i = 0; cursor->state == THREAD_BLOCKED; ++i) {
+        if (i >= SCHEDULER_MAX_THREADS + 1u) return 0;
+        cursor = find_thread_by_id(cursor->waiting_on);
+        if (!cursor || cursor == previous) return 0;
+    }
+    previous->waiting_on = target_id;
+    previous->state = THREAD_BLOCKED;
+    thread_t *next = next_runnable();
+    if (!next || paging_activate_address_space(next->address_space_root) != PAGING_OK) {
+        previous->waiting_on = 0;
+        previous->state = THREAD_RUNNING;
+        return 0;
+    }
+    gdt_set_kernel_stack(next->kernel_stack_top);
+    next->state = THREAD_RUNNING;
+    next->switches++;
+    current = next;
+    context_switch(&previous->saved_rsp, next->saved_rsp);
+    return previous->state == THREAD_RUNNING && previous->waiting_on == 0;
+}
+
+static void wake_exit_waiters(uint64_t id) {
+    for (uint32_t slot = 0; slot <= SCHEDULER_MAX_THREADS; ++slot) {
+        thread_t *waiter = thread_for_slot(slot);
+        if (waiter && waiter->state == THREAD_BLOCKED && waiter->waiting_on == id) {
+            waiter->waiting_on = 0;
+            waiter->state = THREAD_READY;
+        }
+    }
+}
+
 __attribute__((noreturn)) void scheduler_exit_current(void) {
     if (!current) {
         serial_write("JOSHOS_ERROR_SCHEDULER_NO_CURRENT\n");
@@ -232,6 +277,7 @@ __attribute__((noreturn)) void scheduler_exit_current(void) {
 
     thread_t *previous = current;
     previous->state = THREAD_DEAD;
+    wake_exit_waiters(previous->id);
 
     thread_t *next = next_runnable();
     if (!next) {
@@ -259,7 +305,8 @@ uint64_t scheduler_current_thread_id(void) {
 uint32_t scheduler_live_thread_count(void) {
     uint32_t count = bootstrap_thread.state != THREAD_DEAD ? 1u : 0u;
     for (uint32_t i = 0; i < SCHEDULER_MAX_THREADS; ++i) {
-        if (threads[i].state == THREAD_READY || threads[i].state == THREAD_RUNNING) {
+        if (threads[i].state == THREAD_READY || threads[i].state == THREAD_RUNNING ||
+            threads[i].state == THREAD_BLOCKED) {
             count++;
         }
     }
@@ -292,6 +339,22 @@ static void scheduler_test_worker(void *argument) {
         worker->observed[i] = worker->marker + i;
         scheduler_yield();
     }
+}
+
+typedef struct {
+    uint64_t waiter;
+    int observed;
+} wait_test_t;
+
+static void wait_test_worker(void *argument) {
+    wait_test_t *test = argument;
+    thread_info_t info;
+    if (!scheduler_thread_info(test->waiter, &info) ||
+        info.state != THREAD_BLOCKED) return;
+    /* A -> B -> A and B -> B must fail instead of hanging. */
+    if (scheduler_wait_thread(test->waiter) ||
+        scheduler_wait_thread(scheduler_current_thread_id())) return;
+    test->observed = 1;
 }
 
 int scheduler_self_test(void) {
@@ -342,5 +405,14 @@ int scheduler_self_test(void) {
         if (b.observed[i] != 0x200u + i) return 0;
     }
 
+    wait_test_t wait = { .waiter = scheduler_current_thread_id(), .observed = 0 };
+    uint64_t child = 0;
+    if (!scheduler_create_kernel_thread(wait_test_worker, &wait, &child) ||
+        !scheduler_wait_thread(child) || !wait.observed ||
+        !scheduler_wait_thread(child) || scheduler_wait_thread(0)) return 0;
+    thread_info_t child_info;
+    if (!scheduler_thread_info(child, &child_info) ||
+        child_info.state != THREAD_DEAD) return 0;
+    serial_write("JOSHOS_SCHEDULER_BLOCK_WAKE_OK\n");
     return 1;
 }
