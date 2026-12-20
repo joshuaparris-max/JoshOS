@@ -173,3 +173,7 @@ Getting there is an incremental research direction, not a promise to recreate de
 Principles outrank metrics.
 
 Correctness, conceptual integrity, understandable architecture and verified behaviour matter more than optimising CRAP, complexity, coverage or any other individual score. Metrics are evidence and useful ratchets; they are not the definition of beautiful software.
+
+## Preinstalled Josh Collection
+
+Future product ISOs must bundle as many approved home-built applications and games as safely possible, with offline-first operation and no mandatory login. Implementation checklist: [COL-01–07](docs/product/ROADMAP.md#josh-collection--default-preinstalled-home-built-software-and-games-port-0506).

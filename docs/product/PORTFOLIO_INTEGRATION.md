@@ -51,3 +51,7 @@ These README-level findings widen the first-pass product coverage; they do not c
 - [JoshChess](https://github.com/Parris-Tech-Services/JoshChess) and [AnchorFlow](https://github.com/Parris-Tech-Services/AnchorFlow): README identifies placeholders, not reusable implementations. Resolve canonical alternatives before catalogue eligibility; no new code in placeholders.
 - WorkPlanner documentation describes local calendar/backup patterns; project-specific work details excluded from OS. Reference only generic ICS and reversible state concepts; no employer data reuse.
 - ClearCore and josh-monitor README fetch returned 404; file/repository state unresolved, not evidence of empty repositories. PORT-02 should inspect trees and canonical aliases before deciding.
+
+## Preinstallation promotion gate (PORT-05/06)
+
+Use the [COL-01–07 product checklist](ROADMAP.md#josh-collection--default-preinstalled-home-built-software-and-games-port-0506) to turn eligible registry entries into real offline packages. Keep the packaging allowlist distinct from the estate registry; include only reviewed distributable files and licence/provenance. Private overlays and personal data remain excluded. Promote one compatible batch at a time, using existing source and tests.
