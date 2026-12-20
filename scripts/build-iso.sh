@@ -35,7 +35,7 @@ rm -f "$units/getty@tty1.service.d/autologin.conf" \
   "$units/network-online.target.wants/systemd-networkd-wait-online.service" \
   "$units/sockets.target.wants/systemd-networkd.socket" "$units/dbus-org.freedesktop.network1.service"
 mkdir -p "$units/multi-user.target.wants" "$units/network-online.target.wants" "$root/opt/josh-os/design"
-for svc in josh-os-persistence NetworkManager systemd-resolved systemd-timesyncd seatd josh-proof; do
+for svc in josh-os-persistence NetworkManager systemd-resolved systemd-timesyncd seatd josh-proof josh-offline-apps; do
   ln -sfn "/usr/lib/systemd/system/$svc.service" "$units/multi-user.target.wants/$svc.service"
 done
 ln -sfn /usr/lib/systemd/system/NetworkManager-wait-online.service "$units/network-online.target.wants/NetworkManager-wait-online.service"
@@ -50,6 +50,7 @@ if [[ -n "${PARRISSCAN_SOURCE:-}" ]]; then
 else
   curl --retry 3 -fsSL "https://raw.githubusercontent.com/Parris-Tech-Services/ParrisScan/$scan/linux/parrisscan.py" -o "$file"
 fi
+python3 scripts/bundle-apps.py "$root"
 python3 scripts/prepare-live.py "$profile" "$(git rev-parse HEAD)" "$scan"
 compression="${JOSH_ISO_COMPRESSION:-fast}"
 downloads="${JOSH_ISO_DOWNLOADS:-8}"

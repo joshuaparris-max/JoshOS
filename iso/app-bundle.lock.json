@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "registry": {
+    "repo": "joshualparris/JoshMemory",
+    "commit": "97acdc6170827a54cf3bc16e410b8997f43bbf7b",
+    "path": "docs/project-registry.json",
+    "blob": "e0bdf9febda585bced9c7c8faba92b3196976987"
+  },
+  "apps": [
+    {
+      "id": "parris-tech-services-delve",
+      "name": "Sigil Delve",
+      "repo": "Parris-Tech-Services/delve",
+      "commit": "253eddaa7b84d98c08980366f07738cdcc0bd5aa",
+      "port": 17401,
+      "files": {
+        "index.html": "8841bc131542ba74e29452afe9c8b5579f83b36e",
+        "style.css": "525ac9b972fc7d49fd8c5e27f5c5ef00952fa9d3",
+        "content.js": "39797421ca0c9fbaa1db2cef7939eb5e75e6a79c",
+        "game.js": "29fde5c2e35b4dffe8395c388eb7e4aed8a33759",
+        "manifest.webmanifest": "60e8ac88f6fd5f543fb49857fcc99a51b65e6c24",
+        "sw.js": "2d90e9ae291dbcb31b851c7dd71990165051071b",
+        "LICENSE": "d6b0340f9f8a0c47c9c44bca829f05b5b3c41e49"
+      }
+    },
+    {
+      "id": "parris-tech-services-marsh",
+      "name": "Grey March: Lanterns of Sanctum",
+      "repo": "Parris-Tech-Services/Marsh",
+      "commit": "753c5c7322956fe17106e7e0ee78aee13ebce24a",
+      "port": 17402,
+      "files": {
+        "index.html": "9736eda957fdc6db1326f04bc60da0fc71900c63",
+        "style.css": "3f9994f5b88b679d3b5e1d62e274d8d562ceec52",
+        "content.js": "6e0011344f96f146b33bb7379ad458ba8e78a720",
+        "game.js": "d1ae9a605e1ef37dddc4ba324b02f7a807d8c4ee",
+        "manifest.webmanifest": "18910c7e2f3c48eb8730047354eba3d4bcad3e55",
+        "sw.js": "ad8e4f06d270518417765c59c6ddc1a6c7ce25af",
+        "LICENSE": "d6b0340f9f8a0c47c9c44bca829f05b5b3c41e49"
+      }
+    }
+  ]
+}
