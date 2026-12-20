@@ -2,6 +2,8 @@
 #define JOSHOS_PROCESS_H
 
 #include "paging.h"
+#include "handle.h"
+#include <stddef.h>
 #include "scheduler.h"
 #include <stdint.h>
 
@@ -12,7 +14,8 @@ typedef enum {
     PROCESS_READY,
     PROCESS_RUNNING,
     PROCESS_EXITED,
-    PROCESS_FAULTED
+    PROCESS_FAULTED,
+    PROCESS_BUILDING
 } process_state_t;
 
 typedef enum {
@@ -22,7 +25,10 @@ typedef enum {
     PROCESS_NO_MEMORY,
     PROCESS_PAGING_ERROR,
     PROCESS_SCHEDULER_ERROR,
-    PROCESS_NOT_EXITED
+    PROCESS_NOT_EXITED,
+    PROCESS_BAD_IMAGE,
+    PROCESS_IMAGE_LIMIT,
+    PROCESS_AUTHORITY_ERROR
 } process_status_t;
 
 typedef struct process process_t;
@@ -48,6 +54,12 @@ process_status_t process_create_user(
     uint64_t user_stack_top,
     process_t **process_out
 );
+/* BSP-only, static ET_EXEC ELF64. Caller owns immutable input during load.
+ * Process owns all allocated leaf frames; no task is runnable until complete. */
+process_status_t process_spawn_elf(const void *image, size_t size,
+    uint32_t console_rights, uint32_t input_rights, process_t **process_out);
+int process_current_has_right(handle_kind_t kind, uint32_t rights);
+int process_elf_self_test(void);
 paging_address_space_t *process_address_space(process_t *process);
 process_status_t process_destroy(process_t *process);
 process_status_t process_wait(process_t *process, uint64_t *status_out);
