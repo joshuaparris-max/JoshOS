@@ -206,13 +206,15 @@ First drivers should be chosen for testability and usefulness, not novelty.
 
 Move beyond legacy keyboard polling:
 
-- [ ] **UN-20261024-152-0192** PS/2 interrupt-driven keyboard;
-- [ ] **UN-20261024-152-0193** PS/2 mouse where useful for early desktop work;
-- [ ] **UN-20261024-152-0194** input event abstraction;
-- [ ] **UN-20261024-152-0195** key state/modifiers;
-- [ ] **UN-20261024-152-0196** repeat;
-- [ ] **UN-20261024-152-0197** pointer events;
+- [x] **UN-20261024-152-0192** PS/2 interrupt-driven keyboard;
+- [x] **UN-20261024-152-0193** PS/2 mouse where useful for early desktop work;
+- [x] **UN-20261024-152-0194** input event abstraction;
+- [x] **UN-20261024-152-0195** key state/modifiers;
+- [x] **UN-20261024-152-0196** repeat;
+- [x] **UN-20261024-152-0197** pointer events;
 - [ ] **UN-20261024-152-0198** userspace-facing input queue later.
+
+The native kernel owns the PS/2 keyboard and auxiliary mouse interrupts, decodes key and three-byte mouse packets, and delivers key, pointer-move and pointer-button events through the unified bounded input queue. Key state/modifiers and repeat (500 ms delay, 50 ms interval) are covered by host tests in [test_keyboard_decode.c](../kernel/tests/test_keyboard_decode.c), [test_input.c](../kernel/tests/test_input.c) and [test_input_repeat.c](../kernel/tests/test_input_repeat.c); mouse packet decoding and button transitions are covered by [test_mouse_decode.c](../kernel/tests/test_mouse_decode.c). QEMU monitor injection in [input-smoke](https://github.com/joshuaparris-max/JoshOS/actions/runs/50601406237) verifies `JOSHOS_MOUSE_IRQ_CONFIG_OK`, `JOSHOS_INPUT_POINTER_OK`, `JOSHOS_INPUT_BUTTON_OK`, `JOSHOS_INPUT_KEY_OK`, `JOSHOS_INPUT_REPEAT_OK` and `JOSHOS_KEYBOARD_IRQ_OK`. Tracked under [issue #63](https://github.com/joshuaparris-max/JoshOS/issues/63) and [PR #60](https://github.com/joshuaparris-max/JoshOS/pull/60). Scope: no USB HID, scroll wheel, absolute pointer devices, userspace-facing queue or physical hardware validation; P9.07 remains open.
 
 USB HID is a later major milestone rather than being hidden inside “mouse support”.
 
