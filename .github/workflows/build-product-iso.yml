@@ -30,13 +30,13 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: josh-os-product-iso-${{ github.ref }}
-  # Keep an already-built ISO and its evidence; GitHub retains only the newest pending run.
-  cancel-in-progress: false
-
 jobs:
   build-iso:
+    # Do not discard a build already underway; only the latest pending build
+    # is retained. A previous run's boot tests no longer block compilation.
+    concurrency:
+      group: josh-os-iso-build-${{ github.ref }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     outputs:
@@ -179,6 +179,11 @@ jobs:
 
   boot-acceptance:
     needs: build-iso
+    # Only supersede older tests once a newer candidate has been uploaded.
+    # Retrying a failed job must not interrupt a newer candidate's test.
+    concurrency:
+      group: josh-os-iso-acceptance-${{ github.ref }}
+      cancel-in-progress: ${{ github.run_attempt == 1 }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
