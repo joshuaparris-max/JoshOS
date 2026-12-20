@@ -23,7 +23,7 @@ The ambition is to push the Josh-owned boundary downward over time without compr
 
 ## Progress checklist — all 38 phases
 
-**Evidence checkpoint: 20 December 2026.** **6/38 phases fully checked; 121/465 phase subtasks checked.** These are task counts, not percentages of engineering effort. Phase boxes now close only when every listed required subtask is checked; earlier first-milestone successes remain recorded in their nested tasks (including phases 1 and 11). Checked subtasks retain the detailed roadmap's recorded status or cite verified evidence. Unchecked includes partial, not yet implemented, and not yet reconciled; it does not imply that no code exists. Existing original task IDs are preserved; Pn.xx are stable master checklist references, not new duplicate engineering work. Use the linked source roadmaps for detailed requirements and keep this consolidated checklist reconciled with them. Physical validation is separate from QEMU. Phase 37 is optional. Product and integration gates below are separate and are not included in the phase subtask count.
+**Evidence checkpoint: 20 December 2026.** **6/38 phases fully checked; 129/465 phase subtasks checked.** These are task counts, not percentages of engineering effort. Phase boxes now close only when every listed required subtask is checked; earlier first-milestone successes remain recorded in their nested tasks (including phases 1 and 11). Checked subtasks retain the detailed roadmap's recorded status or cite verified evidence. Unchecked includes partial, not yet implemented, and not yet reconciled; it does not imply that no code exists. Existing original task IDs are preserved; Pn.xx are stable master checklist references, not new duplicate engineering work. Use the linked source roadmaps for detailed requirements and keep this consolidated checklist reconciled with them. Physical validation is separate from QEMU. Phase 37 is optional. Product and integration gates below are separate and are not included in the phase subtask count.
 
 ### Contracts and boot
 
@@ -352,18 +352,18 @@ The ambition is to push the Josh-owned boundary downward over time without compr
   - [ ] **P23.18** — interruption-safe design.
   - [ ] **P23.19** — understandable rollback.
   - [ ] **P23.20** — Deliberately break a new OS update and demonstrate automatic recovery to the known-good version without losing user data.
-- [ ] **Phase 24 — UEFI JoshBootloader:** `.efi` loader + GOP + memory map + `ExitBootServices()`. UEFI OVMF boot and recovery tests passed in [legacy and UEFI recovery CI](https://github.com/Parris-Tech-Services/JoshBIOS/actions/runs/50580925785); retain open until current firmware integration lands and canonical-kernel handoff evidence is reconciled. **Detailed tasks:** [Bootloader B5, B15](https://github.com/Parris-Tech-Services/JoshBIOS/blob/main/docs/BOOTLOADER_ROADMAP.md), [ABI](BOOT_ABI.md).
-  - **Subtasks: 1/10 checked.** Source: [Bootloader roadmap](https://github.com/Parris-Tech-Services/JoshBIOS/blob/main/docs/BOOTLOADER_ROADMAP.md) B1/B5/B15; [ABI](BOOT_ABI.md).
+- [ ] **Phase 24 — UEFI JoshBootloader:** `.efi` loader + GOP + memory map + `ExitBootServices()`. Verified in OVMF: the Josh-owned UEFI loader boots the canonical kernel without Limine, reaches `JOSHOS_BOOT_OK`, and passes recovery plus malformed-config and corrupt-kernel fixtures; [UEFI CI](https://github.com/Parris-Tech-Services/JoshBIOS/actions/runs/50593009404). The explicitly deferred UEFI block path (P24.08) remains open. **Detailed tasks:** [Bootloader B5, B15](https://github.com/Parris-Tech-Services/JoshBIOS/blob/main/docs/BOOTLOADER_ROADMAP.md), [ABI](BOOT_ABI.md).
+  - **Subtasks: 9/10 checked.** Source: [Bootloader roadmap](https://github.com/Parris-Tech-Services/JoshBIOS/blob/main/docs/BOOTLOADER_ROADMAP.md) B1/B5/B15; [ABI](BOOT_ABI.md).
   - [x] **P24.01** — Build and boot UEFI image in OVMF; recovery fallback smoke test passed — [bootloader CI](https://github.com/Parris-Tech-Services/JoshBIOS/actions/runs/50580925785)
-  - [ ] **P24.02** — file/block access.
-  - [ ] **P24.03** — GOP framebuffer.
-  - [ ] **P24.04** — UEFI memory map.
-  - [ ] **P24.05** — ACPI/SMBIOS tables.
-  - [ ] **P24.06** — loaded-image/device path.
-  - [ ] **P24.07** — final ExitBootServices sequence.
+  - [x] **P24.02** — file/block access. — [UEFI OVMF boot](https://github.com/Parris-Tech-Services/JoshBIOS/actions/runs/50593009404) loads config and kernel from the FAT volume
+  - [x] **P24.03** — GOP framebuffer. — `JOSHUEFI_GOP_OK`
+  - [x] **P24.04** — UEFI memory map. — `JOSHUEFI_MEMORY_MAP_OK`
+  - [x] **P24.05** — ACPI/SMBIOS tables. — `JOSHOS_RSDP_OK` / `JOSHOS_SMBIOS_OK` are now required by `uefi-smoke`
+  - [x] **P24.06** — loaded-image/device path. — the loader opens the volume from the `LoadedImage` protocol's device handle; no separate `DevicePath` traversal is used
+  - [x] **P24.07** — final ExitBootServices sequence. — `JOSHUEFI_EXIT_BOOT_SERVICES_OK`
   - [ ] **P24.08** — **UN-20261024-025-0059** UEFI file/block path later.
-  - [ ] **P24.09** — Verify Josh-owned UEFI loader loads the exact canonical kernel without Limine and reaches JOSHOS_BOOT_OK, with GOP and final memory map evidence.
-  - [ ] **P24.10** — Reconcile the UEFI contract with Phase 0 and exercise invalid-image/fallback matrix; merge current integration after passing evidence.
+  - [x] **P24.09** — Verify Josh-owned UEFI loader loads the exact canonical kernel without Limine and reaches JOSHOS_BOOT_OK, with GOP and final memory map evidence. — [UEFI CI](https://github.com/Parris-Tech-Services/JoshBIOS/actions/runs/50593009404); exact-kernel conformance in [Phase 0 main-to-main matrix](https://github.com/joshuaparris-max/JoshOS/actions/runs/50584278666)
+  - [x] **P24.10** — Reconcile the UEFI contract with Phase 0 and exercise invalid-image/fallback matrix; merge current integration after passing evidence. — [Phase 0 conformance](https://github.com/joshuaparris-max/JoshOS/actions/runs/50584278666) and [UEFI malformed-config / corrupt-kernel fixtures](https://github.com/Parris-Tech-Services/JoshBIOS/actions/runs/50593009404) passed
 - [ ] **Phase 25 — Secure/measured boot:** Image signatures + TPM measurements. Signed-image tamper rejection and TPM measurements require verification. **Detailed tasks:** [Bootloader B10–B11](https://github.com/Parris-Tech-Services/JoshBIOS/blob/main/docs/BOOTLOADER_ROADMAP.md), [Firmware F12](https://github.com/Parris-Tech-Services/JoshBIOS/blob/main/docs/FIRMWARE_ROADMAP.md).
   - **Subtasks: 0/20 checked.** Source: [Bootloader roadmap](https://github.com/Parris-Tech-Services/JoshBIOS/blob/main/docs/BOOTLOADER_ROADMAP.md) B10–B11; [Firmware roadmap](https://github.com/Parris-Tech-Services/JoshBIOS/blob/main/docs/FIRMWARE_ROADMAP.md) F12.
   - [ ] **P25.01** — **UN-20261024-025-0271** hash kernel/modules.
