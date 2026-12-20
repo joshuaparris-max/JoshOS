@@ -28,7 +28,7 @@ REQUIRE_BOOT = os.environ.get("JOSH_INSTALLER_REQUIRE_BOOT") == "1"
 
 BOOT_TOOLS = (
     "qemu-img", "qemu-system-x86_64", "sfdisk", "mke2fs", "mkfs.fat",
-    "mcopy", "mtype", "mmd", "mdir", "debugfs", "e2fsck", "dd",
+    "mcopy", "mtype", "mmd", "mdir", "debugfs", "e2fsck", "dd", "fsck.fat",
 )
 
 
@@ -93,6 +93,8 @@ def run_qemu_until_marker(image_path, workdir, timeout=180):
         "-device", "ide-hd,drive=josho_disk,bus=josho_ahci.0",
         "-boot", "order=c",
         "-nic", "user,model=e1000",
+        "-debugcon", f"file:{Path(workdir) / 'ovmf-debug.log'}",
+        "-global", "isa-debugcon.iobase=0x402",
         "-display", "none",
         "-serial", f"file:{serial_log}",
         "-monitor", "none",
@@ -184,6 +186,67 @@ class UefiBootProofTests(unittest.TestCase):
             lines.append("kernel_source=" + EXPECTED_SOURCE)
         (evidence / "evidence.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
+    def _write_evidence_file(self, name, data):
+        if not BOOT_EVIDENCE_DIR:
+            return
+        evidence = Path(BOOT_EVIDENCE_DIR)
+        evidence.mkdir(parents=True, exist_ok=True)
+        path = evidence / name
+        if isinstance(data, bytes):
+            path.write_bytes(data)
+        else:
+            path.write_text(data, encoding="utf-8")
+
+    def _capture_diagnostics(self, plan, apply_report, bootloader_report, image_path, work):
+        if not BOOT_EVIDENCE_DIR:
+            return
+        self._write_evidence_file("plan.json", json.dumps(plan, indent=2) + "\n")
+        self._write_evidence_file("apply-report.json", json.dumps(apply_report, indent=2) + "\n")
+        self._write_evidence_file(
+            "bootloader-report.json", json.dumps(bootloader_report, indent=2) + "\n")
+        layout = executor.validate_plan(plan)
+        esp = next(partition for partition in layout.partitions
+                   if partition.role == "efi-system")
+        partition_table = subprocess.run(
+            ["sfdisk", "--json", str(image_path)],
+            capture_output=True, text=True, check=False)
+        self._write_evidence_file(
+            "partition-table.json",
+            f"rc={partition_table.returncode}\n{partition_table.stdout}{partition_table.stderr}")
+        listing = []
+        environment = dict(os.environ, MTOOLS_SKIP_CHECK="1")
+        for path in ("/", "/EFI", "/EFI/BOOT", "/boot", "/boot/limine"):
+            result = subprocess.run(
+                ["mdir", "-i", f"{image_path}@@{esp.start_bytes}", "::" + path],
+                capture_output=True, text=True, check=False, env=environment)
+            listing.append(
+                f"== mdir {path} rc={result.returncode} ==\n{result.stdout}{result.stderr}")
+        self._write_evidence_file("esp-mtree.txt", "\n".join(listing))
+
+        esp_slice = work / "esp.raw"
+        subprocess.run([
+            "dd", f"if={image_path}", f"of={esp_slice}", "bs=4M",
+            "iflag=skip_bytes,count_bytes", f"skip={esp.start_bytes}",
+            f"count={esp.size_bytes}", "conv=sparse", "status=none",
+        ], check=False)
+        if esp_slice.exists():
+            fsck = subprocess.run(
+                ["fsck.fat", "-n", str(esp_slice)],
+                capture_output=True, text=True, check=False)
+            self._write_evidence_file(
+                "esp-fsck.txt", f"rc={fsck.returncode}\n{fsck.stdout}{fsck.stderr}")
+            esp_slice.unlink()
+        disk_head = work / "disk-head.bin"
+        subprocess.run([
+            "dd", f"if={image_path}", f"of={disk_head}", "bs=1M", "count=4",
+            "status=none",
+        ], check=False)
+        if disk_head.exists():
+            self._write_evidence_file("disk-head.bin", disk_head.read_bytes())
+        version = subprocess.run(
+            ["qemu-system-x86_64", "--version"], capture_output=True, text=True, check=False)
+        self._write_evidence_file("qemu-version.txt", version.stdout + version.stderr)
+
     def test_uefi_limine_boot_from_confirmed_disposable_disk(self):
         with tempfile.TemporaryDirectory(prefix="josh-installer-boot-") as directory:
             work = Path(directory)
@@ -239,7 +302,19 @@ class UefiBootProofTests(unittest.TestCase):
             self.assertEqual(bootloader_report["bootloader"]["kernel"]["sha256"],
                              file_sha256(BOOT_KERNEL))
 
+            self._capture_diagnostics(
+                plan, apply_report, bootloader_report, image_path, work)
             command, serial_text, stderr_log = run_qemu_until_marker(image_path, work)
+            self._write_evidence_file("boot-serial.log", serial_text)
+            self._write_evidence_file("qemu-command.json", json.dumps(command, indent=2) + "\n")
+            self._write_evidence_file(
+                "boot-qemu.stderr",
+                stderr_log.read_text(encoding="utf-8", errors="replace"))
+            debug_log = work / "ovmf-debug.log"
+            if debug_log.exists():
+                self._write_evidence_file(
+                    "ovmf-debug.log",
+                    debug_log.read_text(encoding="utf-8", errors="replace"))
             lines = [line.strip() for line in serial_text.replace("\r", "").splitlines()]
             for required in (
                 "JOSHOS_KERNEL_ENTERED",
