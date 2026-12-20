@@ -169,8 +169,9 @@ static void inject_gateway_arp_reply(void) {
 static void test_configuration_and_route(void) {
     net_init();
     uint8_t next_hop[4];
+    uint8_t mac[6];
     assert(net_stack_route(gateway_ip, next_hop) == NET_STACK_NOT_CONFIGURED);
-    assert(net_stack_arp_lookup(gateway_ip, next_hop) == NET_STACK_NOT_CONFIGURED);
+    assert(net_stack_arp_lookup(gateway_ip, mac) == NET_STACK_NOT_CONFIGURED);
     assert(net_stack_arp_request(gateway_ip) == NET_STACK_NOT_CONFIGURED);
     assert(net_stack_icmp_echo(
         gateway_ip, 1, 1, "x", 1) == NET_STACK_NOT_CONFIGURED);
