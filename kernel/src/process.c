@@ -9,6 +9,7 @@
 #include "serial.h"
 #include "userspace.h"
 #include "user_elf.h"
+#include "vfs.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -20,6 +21,7 @@
 
 struct process {
     uint64_t pid;
+    uint64_t parent_id;
     process_state_t state;
     uint64_t exit_status;
     paging_address_space_t address_space;
@@ -44,6 +46,7 @@ static uint64_t user_preemption_ticks;
 
 static void clear_process(process_t *process) {
     process->pid = 0;
+    process->parent_id = 0;
     process->state = PROCESS_UNUSED;
     process->exit_status = 0;
     process->address_space.root_phys = 0;
@@ -74,6 +77,60 @@ int process_current_has_right(handle_kind_t kind, uint32_t rights) {
     process_t *process = find_by_thread_id(scheduler_current_thread_id());
     return process && process->user_mode && process->state == PROCESS_RUNNING &&
         handle_has_right(&process->handles, kind, rights);
+}
+
+static process_t *current_user(void) {
+    process_t *p = find_by_thread_id(scheduler_current_thread_id());
+    return p && p->user_mode && p->state == PROCESS_RUNNING ? p : 0;
+}
+static int grant_session(process_t *p, uint32_t workspace, int launch) {
+    if (!p || p->state != PROCESS_BUILDING || (workspace & ~(HANDLE_READ | HANDLE_WRITE))) return 0;
+    if (workspace && !handle_grant(&p->handles, HANDLE_WORKSPACE, workspace)) return 0;
+    if (launch && !handle_grant(&p->handles, HANDLE_PROGRAM, HANDLE_EXEC)) return 0;
+    return 1;
+}
+uint64_t process_current_handle(handle_kind_t kind, uint32_t rights) {
+    process_t *p = current_user();
+    return p ? handle_find(&p->handles, kind, rights) : 0;
+}
+uint64_t process_current_duplicate(uint64_t token, uint32_t rights) {
+    process_t *p = current_user();
+    return p ? handle_attenuate(&p->handles, token, rights) : 0;
+}
+int process_current_lookup(uint64_t token, handle_entry_t *entry) {
+    process_t *p = current_user();
+    return p && handle_lookup(&p->handles, token, entry);
+}
+uint64_t process_current_attach_file(uint32_t file, uint32_t rights) {
+    process_t *p = current_user();
+    return p ? handle_grant_object(&p->handles, HANDLE_FILE, rights, file) : 0;
+}
+static int close_handle(process_t *p, uint64_t token) {
+    handle_entry_t entry;
+    if (!handle_lookup(&p->handles, token, &entry)) return 0;
+    if (!handle_close(&p->handles, token)) return 0;
+    if (entry.kind != HANDLE_FILE) return 1;
+    for (uint32_t i = 0; i < HANDLE_CAPACITY; ++i) {
+        handle_entry_t *other = &p->handles.entries[i];
+        if (other->token && other->kind == HANDLE_FILE && other->object == entry.object) return 1;
+    }
+    return vfs_close(entry.object) == VFS_OK;
+}
+int process_current_close(uint64_t token) {
+    process_t *p = current_user();
+    return p && close_handle(p, token);
+}
+static void close_process_handles(process_t *p) {
+    for (uint32_t i = 0; i < HANDLE_CAPACITY; ++i)
+        if (p->handles.entries[i].token) (void)close_handle(p, p->handles.entries[i].token);
+}
+process_status_t process_wait_child(uint64_t pid, uint64_t *status) {
+    process_t *parent = current_user();
+    if (!parent || !pid) return PROCESS_BAD_ARGUMENT;
+    process_t *child = find_by_thread_id(pid);
+    if (!child || child->parent_id != parent->pid) return PROCESS_AUTHORITY_ERROR;
+    process_status_t result = process_wait(child, status);
+    return result == PROCESS_OK ? process_destroy(child) : result;
 }
 
 static void process_thread_entry(void *argument) {
@@ -225,7 +282,7 @@ static process_status_t release_process_image(process_t *process) {
 
 static process_status_t spawn_elf_bounded(const void *image, size_t size,
     uint32_t console_rights, uint32_t input_rights, uint32_t inventory_rights,
-    uint32_t frame_budget,
+    uint32_t workspace, int launch, uint64_t parent_id, uint32_t frame_budget,
     process_t **process_out) {
     if (!process_out) return PROCESS_BAD_ARGUMENT;
     *process_out = 0;
@@ -233,7 +290,8 @@ static process_status_t spawn_elf_bounded(const void *image, size_t size,
     if (!owner || (owner >> 32) || !image || !size) return PROCESS_BAD_ARGUMENT;
     if ((console_rights & ~HANDLE_WRITE) ||
         (input_rights & ~(HANDLE_READ | HANDLE_QUERY)) ||
-        (inventory_rights & ~HANDLE_QUERY)) return PROCESS_AUTHORITY_ERROR;
+        (inventory_rights & ~HANDLE_QUERY) ||
+        (workspace & ~(HANDLE_READ | HANDLE_WRITE))) return PROCESS_AUTHORITY_ERROR;
 
     user_elf_plan_t plan;
     if (user_elf_validate(image, size, &plan) != USER_ELF_OK)
@@ -312,11 +370,12 @@ static process_status_t spawn_elf_bounded(const void *image, size_t size,
     }
     if ((console_rights && !handle_grant(&process->handles, HANDLE_CONSOLE, console_rights)) ||
         (input_rights && !handle_grant(&process->handles, HANDLE_INPUT, input_rights)) ||
-        (inventory_rights && !handle_grant(&process->handles, HANDLE_PCI_INVENTORY,
-                                           inventory_rights))) {
+        (inventory_rights && !handle_grant(&process->handles, HANDLE_PCI_INVENTORY, inventory_rights))) {
         status = PROCESS_AUTHORITY_ERROR;
         goto fail;
     }
+    if (!grant_session(process, workspace, launch)) { status = PROCESS_AUTHORITY_ERROR; goto fail; }
+    process->parent_id = parent_id;
     process->user_mode = 1;
     process->user_entry = plan.entry;
     process->user_stack_top = USER_STACK_TOP;
@@ -338,16 +397,27 @@ fail:
 
 process_status_t process_spawn_elf(const void *image, size_t size,
     uint32_t console_rights, uint32_t input_rights, process_t **process_out) {
-    return spawn_elf_bounded(image, size, console_rights, input_rights, 0,
+    return spawn_elf_bounded(image, size, console_rights, input_rights, 0, 0, 0, 0,
                              PROCESS_IMAGE_MAX_PAGES + 1u, process_out);
 }
 
 process_status_t process_spawn_elf_with_inventory(const void *image, size_t size,
     uint32_t console_rights, uint32_t input_rights, uint32_t inventory_rights,
     process_t **process_out) {
-    return spawn_elf_bounded(image, size, console_rights, input_rights,
-                             inventory_rights, PROCESS_IMAGE_MAX_PAGES + 1u,
-                             process_out);
+    return spawn_elf_bounded(image, size, console_rights, input_rights, inventory_rights,
+        0, 0, 0, PROCESS_IMAGE_MAX_PAGES + 1u, process_out);
+}
+
+process_status_t process_spawn_session_elf(const void *image, size_t size,
+    uint32_t console, uint32_t input, uint32_t workspace, int launch, process_t **out) {
+    process_t *parent = current_user();
+    if (parent && (!handle_has_right(&parent->handles, HANDLE_PROGRAM, HANDLE_EXEC) ||
+        (console && !handle_has_right(&parent->handles, HANDLE_CONSOLE, console)) ||
+        (input && !handle_has_right(&parent->handles, HANDLE_INPUT, input)) ||
+        (workspace && !handle_has_right(&parent->handles, HANDLE_WORKSPACE, workspace))))
+        return PROCESS_AUTHORITY_ERROR;
+    return spawn_elf_bounded(image, size, console, input, 0, workspace, launch,
+        parent ? parent->pid : 0, PROCESS_IMAGE_MAX_PAGES + 1u, out);
 }
 
 paging_address_space_t *process_address_space(process_t *process) {
@@ -370,6 +440,7 @@ process_status_t process_destroy(process_t *process) {
         return PROCESS_NOT_EXITED;
     }
 
+    close_process_handles(process);
     if (release_process_image(process) != PROCESS_OK) return PROCESS_PAGING_ERROR;
     clear_process(process);
     return PROCESS_OK;
@@ -395,6 +466,7 @@ process_status_t process_wait(process_t *process, uint64_t *status_out) {
 int process_mark_exit_current(uint64_t status) {
     process_t *process = find_by_thread_id(scheduler_current_thread_id());
     if (!process || process->state != PROCESS_RUNNING) return 0;
+    close_process_handles(process);
     process->state = PROCESS_EXITED;
     process->exit_status = status;
     return 1;
@@ -403,6 +475,7 @@ int process_mark_exit_current(uint64_t status) {
 int process_mark_fault_current(uint64_t vector, uint64_t error_code) {
     process_t *process = find_by_thread_id(scheduler_current_thread_id());
     if (!process || process->state != PROCESS_RUNNING) return 0;
+    close_process_handles(process);
     process->state = PROCESS_FAULTED;
     process->exit_status =
         (vector << 32) | (error_code & UINT64_C(0xffffffff));
@@ -783,7 +856,7 @@ int process_elf_self_test(void) {
         PROCESS_AUTHORITY_ERROR || a) return 0;
     /* Allocation-budget failure after a code page has already been mapped
      * exercises the real rollback path without exhausting system RAM. */
-    if (spawn_elf_bounded(owned_elf_start, size, 0, 0, 0, 1u, &a) !=
+    if (spawn_elf_bounded(owned_elf_start, size, 0, 0, 0, 0, 0, 0, 1u, &a) !=
         PROCESS_NO_MEMORY || a || pmm_stats().allocated_frames != initial_frames ||
         process_live_count() != 0) return 0;
     serial_write("JOSHOS_ELF_ROLLBACK_OK\n");

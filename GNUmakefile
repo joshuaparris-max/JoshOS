@@ -9,6 +9,7 @@ PAGE_FAULT_IMAGE := JoshOS-page-fault-test-x86_64
 GP_FAULT_IMAGE := JoshOS-gp-fault-test-x86_64
 RING3_IMAGE := JoshOS-ring3-test-x86_64
 RING3_INPUT_IMAGE := JoshOS-ring3-input-test-x86_64
+NATIVE_SESSION_IMAGE := JoshOS-native-session-x86_64
 POWEROFF_IMAGE := JoshOS-poweroff-test-x86_64
 REBOOT_IMAGE := JoshOS-reboot-test-x86_64
 STORAGE_TEST_IMAGE := JoshOS-storage-test-x86_64
@@ -176,6 +177,13 @@ keyboard-smoke: $(IMAGE).iso
 
 input-smoke: $(IMAGE).iso
 	python3 kernel/tests/qemu_input_smoke.py $(IMAGE).iso
+
+.PHONY: native-session-smoke
+native-session-smoke: limine-binary/limine kernel/.deps-obtained limine.conf
+	$(MAKE) -C kernel clean
+	$(MAKE) IMAGE=$(NATIVE_SESSION_IMAGE) EXTRA_CPPFLAGS=-DJOSHOS_NATIVE_SESSION $(NATIVE_SESSION_IMAGE).iso
+	python3 kernel/tests/qemu_native_session_smoke.py $(NATIVE_SESSION_IMAGE).iso
+	$(MAKE) -C kernel clean
 
 fault-smoke: limine-binary/limine kernel/.deps-obtained limine.conf
 	@set -e; mkdir -p panic-evidence; \

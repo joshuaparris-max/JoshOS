@@ -37,6 +37,11 @@ int input_push_isr(const input_event_t *event) {
     return 1;
 }
 
+int input_pending(void) {
+    return __atomic_load_n(&head, __ATOMIC_ACQUIRE) !=
+           __atomic_load_n(&tail, __ATOMIC_RELAXED);
+}
+
 int input_pop(input_event_t *event) {
     if (!event) return 0;
 

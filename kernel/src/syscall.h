@@ -3,9 +3,10 @@
 
 #include <stdint.h>
 #include "input.h"
+#include "native_abi.h"
 
 #define JOSH_SYSCALL_ABI_MAJOR 0u
-#define JOSH_SYSCALL_ABI_MINOR 3u
+#define JOSH_SYSCALL_ABI_MINOR 4u
 
 #define JOSH_SYS_WRITE UINT64_C(1)
 #define JOSH_SYS_EXIT  UINT64_C(2)

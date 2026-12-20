@@ -3,6 +3,9 @@
 #include "paging.h"
 #include "smp.h"
 #include "serial.h"
+#include "interrupts.h"
+#include "timer.h"
+#include "input.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -15,6 +18,8 @@ typedef struct thread {
     thread_state_t state;
     uint64_t switches;
     uint64_t waiting_on;
+    uint64_t input_deadline;
+    uint8_t waiting_input;
     thread_entry_t entry;
     void *argument;
     uint64_t stack_base;
@@ -119,6 +124,8 @@ void scheduler_init(void) {
         threads[i].saved_rsp = 0;
         threads[i].switches = 0;
         threads[i].waiting_on = 0;
+        threads[i].input_deadline = 0;
+        threads[i].waiting_input = 0;
         threads[i].entry = 0;
         threads[i].argument = 0;
         threads[i].address_space_root = 0;
@@ -130,6 +137,8 @@ void scheduler_init(void) {
     bootstrap_thread.state = THREAD_RUNNING;
     bootstrap_thread.switches = 0;
     bootstrap_thread.waiting_on = 0;
+    bootstrap_thread.input_deadline = 0;
+    bootstrap_thread.waiting_input = 0;
     bootstrap_thread.entry = 0;
     bootstrap_thread.argument = 0;
     const paging_address_space_t *kernel_space =
@@ -171,6 +180,8 @@ static int scheduler_create_thread(
         thread->state = THREAD_READY;
         thread->switches = 0;
         thread->waiting_on = 0;
+        thread->input_deadline = 0;
+        thread->waiting_input = 0;
         thread->entry = entry;
         thread->argument = argument;
         thread->address_space_root = address_space_root;
@@ -199,64 +210,116 @@ int scheduler_create_task_thread(
         entry, argument, address_space_root, thread_id_out);
 }
 
-void scheduler_yield(void) {
-    if (!current) return;
-
-    thread_t *previous = current;
-    if (previous->state == THREAD_RUNNING) previous->state = THREAD_READY;
-
-    thread_t *next = next_runnable();
-    if (!next) {
-        previous->state = THREAD_RUNNING;
-        return;
+/* All scheduling transitions run with local IRQs disabled. A blocked BSP
+ * may idle on its own kernel stack: IRQ delivery only makes waiters READY,
+ * and does not preempt CPL0. STI;HLT closes the empty-runqueue race. */
+static thread_t *next_or_idle(void) {
+    thread_t *next;
+    for (;;) {
+        next = next_runnable();
+        if (next) return next;
+        if (scheduler_local() != &schedulers[0] || !timer_frequency_hz())
+            return 0;
+        int can_wake = 0;
+        for (uint32_t slot = 0; slot <= SCHEDULER_MAX_THREADS; ++slot) {
+            thread_t *t = thread_for_slot(slot);
+            if (t && t->state == THREAD_BLOCKED && t->waiting_input) can_wake = 1;
+        }
+        if (!can_wake) return 0;
+        __asm__ volatile ("sti; hlt; cli" ::: "memory");
     }
-
-    if (next == previous) {
-        previous->state = THREAD_RUNNING;
-        return;
-    }
-
-    if (paging_activate_address_space(next->address_space_root) != PAGING_OK) {
-        previous->state = THREAD_RUNNING;
-        return;
-    }
-    gdt_set_kernel_stack(next->kernel_stack_top);
-
-    next->state = THREAD_RUNNING;
-    next->switches++;
-    current = next;
-    context_switch(&previous->saved_rsp, next->saved_rsp);
 }
 
-/* Cooperative CPU-local scheduling only. No IRQ handler or foreign CPU
- * changes this queue. The check, block and wake cannot interleave with
- * target exit until context_switch. Revisit under preemption. */
+static int switch_to(thread_t *previous, thread_t *next) {
+    if (!next) return 0;
+    if (next != previous) {
+        if (paging_activate_address_space(next->address_space_root) != PAGING_OK)
+            return 0;
+        gdt_set_kernel_stack(next->kernel_stack_top);
+    }
+    next->state = THREAD_RUNNING;
+    if (next != previous) {
+        next->switches++;
+        current = next;
+        context_switch(&previous->saved_rsp, next->saved_rsp);
+    }
+    return 1;
+}
+
+void scheduler_yield(void) {
+    uint64_t flags = interrupts_save_disable();
+    if (current && current->state == THREAD_RUNNING) {
+        thread_t *previous = current;
+        previous->state = THREAD_READY;
+        if (!switch_to(previous, next_runnable())) previous->state = THREAD_RUNNING;
+    }
+    interrupts_restore(flags);
+}
+
+/* Process waits are CPU-local; an input-blocked target may wake through IRQ. */
 int scheduler_wait_thread(uint64_t target_id) {
+    uint64_t flags = interrupts_save_disable();
     thread_t *previous = current;
     thread_t *target = find_thread_by_id(target_id);
+    int ok = 0;
     if (!previous || previous->state != THREAD_RUNNING || !target ||
-        target == previous || target->state == THREAD_UNUSED) return 0;
-    if (target->state == THREAD_DEAD) return 1;
+        target == previous || target->state == THREAD_UNUSED) goto done;
+    if (target->state == THREAD_DEAD) { ok = 1; goto done; }
     thread_t *cursor = target;
-    for (uint32_t i = 0; cursor->state == THREAD_BLOCKED; ++i) {
-        if (i >= SCHEDULER_MAX_THREADS + 1u) return 0;
+    for (uint32_t i = 0; cursor->state == THREAD_BLOCKED && !cursor->waiting_input; ++i) {
+        if (i >= SCHEDULER_MAX_THREADS + 1u) goto done;
         cursor = find_thread_by_id(cursor->waiting_on);
-        if (!cursor || cursor == previous) return 0;
+        if (!cursor || cursor == previous) goto done;
     }
     previous->waiting_on = target_id;
     previous->state = THREAD_BLOCKED;
-    thread_t *next = next_runnable();
-    if (!next || paging_activate_address_space(next->address_space_root) != PAGING_OK) {
+    if (!switch_to(previous, next_or_idle())) {
         previous->waiting_on = 0;
         previous->state = THREAD_RUNNING;
-        return 0;
+        goto done;
     }
-    gdt_set_kernel_stack(next->kernel_stack_top);
-    next->state = THREAD_RUNNING;
-    next->switches++;
-    current = next;
-    context_switch(&previous->saved_rsp, next->saved_rsp);
-    return previous->state == THREAD_RUNNING && previous->waiting_on == 0;
+    ok = previous->state == THREAD_RUNNING && previous->waiting_on == 0;
+done:
+    interrupts_restore(flags);
+    return ok;
+}
+
+int scheduler_wait_input(scheduler_predicate_t ready, uint64_t deadline) {
+    uint64_t flags = interrupts_save_disable();
+    int result = -1;
+    if (!ready || scheduler_local() != &schedulers[0] || !current ||
+        current->state != THREAD_RUNNING || !timer_frequency_hz()) goto done;
+    thread_t *previous = current;
+    while (!ready()) {
+        if (timer_ticks() >= deadline) { result = 0; goto done; }
+        previous->waiting_input = 1;
+        previous->input_deadline = deadline;
+        previous->state = THREAD_BLOCKED;
+        if (!switch_to(previous, next_or_idle())) {
+            previous->waiting_input = 0;
+            previous->state = THREAD_RUNNING;
+            goto done;
+        }
+    }
+    result = 1;
+done:
+    interrupts_restore(flags);
+    return result;
+}
+
+void scheduler_input_irq(void) {
+    if (scheduler_local() != &schedulers[0] || !current) return;
+    uint64_t now = timer_ticks();
+    int ready = input_pending();
+    for (uint32_t slot = 0; slot <= SCHEDULER_MAX_THREADS; ++slot) {
+        thread_t *t = thread_for_slot(slot);
+        if (t && t->state == THREAD_BLOCKED && t->waiting_input &&
+            (ready || now >= t->input_deadline)) {
+            t->waiting_input = 0;
+            t->input_deadline = 0;
+            t->state = THREAD_READY;
+        }
+    }
 }
 
 static void wake_exit_waiters(uint64_t id) {
@@ -270,6 +333,7 @@ static void wake_exit_waiters(uint64_t id) {
 }
 
 __attribute__((noreturn)) void scheduler_exit_current(void) {
+    interrupts_disable();
     if (!current) {
         serial_write("JOSHOS_ERROR_SCHEDULER_NO_CURRENT\n");
         for (;;) __asm__ volatile ("cli; hlt");
@@ -279,7 +343,7 @@ __attribute__((noreturn)) void scheduler_exit_current(void) {
     previous->state = THREAD_DEAD;
     wake_exit_waiters(previous->id);
 
-    thread_t *next = next_runnable();
+    thread_t *next = next_or_idle();
     if (!next) {
         serial_write("JOSHOS_ERROR_SCHEDULER_NO_TASK\n");
         for (;;) __asm__ volatile ("cli; hlt");
