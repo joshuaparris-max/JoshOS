@@ -1,0 +1,72 @@
+{
+  "blockdevices": [
+    {
+      "name": "vda",
+      "path": "/dev/vda",
+      "type": "disk",
+      "size": 536870912000,
+      "start": null,
+      "rm": false,
+      "ro": false,
+      "hotplug": false,
+      "tran": "nvme",
+      "pttype": "gpt",
+      "fstype": null,
+      "mountpoints": [],
+      "children": [
+        {
+          "name": "vda1",
+          "path": "/dev/vda1",
+          "type": "part",
+          "size": 536870912,
+          "start": 2048,
+          "pttype": null,
+          "fstype": "vfat",
+          "mountpoints": [],
+          "label": "EFI",
+          "parttypename": "EFI System",
+          "children": []
+        },
+        {
+          "name": "vda2",
+          "path": "/dev/vda2",
+          "type": "part",
+          "size": 214748364800,
+          "start": 1050624,
+          "pttype": null,
+          "fstype": "ntfs",
+          "mountpoints": [],
+          "label": "Windows",
+          "parttypename": "Microsoft basic data",
+          "children": []
+        },
+        {
+          "name": "vda3",
+          "path": "/dev/vda3",
+          "type": "part",
+          "size": 107374182400,
+          "start": 420481024,
+          "pttype": null,
+          "fstype": "ext4",
+          "mountpoints": [],
+          "label": "Linux Mint",
+          "parttypename": "Linux filesystem",
+          "children": []
+        },
+        {
+          "name": "vda4",
+          "path": "/dev/vda4",
+          "type": "part",
+          "size": 8589934592,
+          "start": 630196224,
+          "pttype": null,
+          "fstype": "swap",
+          "mountpoints": [],
+          "label": "swap",
+          "parttypename": "Linux swap",
+          "children": []
+        }
+      ]
+    }
+  ]
+}

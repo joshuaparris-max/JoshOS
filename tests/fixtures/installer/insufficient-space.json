@@ -1,0 +1,46 @@
+{
+  "blockdevices": [
+    {
+      "name": "vda",
+      "path": "/dev/vda",
+      "type": "disk",
+      "size": 68719476736,
+      "start": null,
+      "rm": false,
+      "ro": false,
+      "hotplug": false,
+      "tran": "nvme",
+      "pttype": "gpt",
+      "fstype": null,
+      "mountpoints": [],
+      "children": [
+        {
+          "name": "vda1",
+          "path": "/dev/vda1",
+          "type": "part",
+          "size": 536870912,
+          "start": 2048,
+          "pttype": null,
+          "fstype": "vfat",
+          "mountpoints": [],
+          "label": "EFI",
+          "parttypename": "EFI System",
+          "children": []
+        },
+        {
+          "name": "vda2",
+          "path": "/dev/vda2",
+          "type": "part",
+          "size": 64424509440,
+          "start": 1050624,
+          "pttype": null,
+          "fstype": "ext4",
+          "mountpoints": [],
+          "label": "Linux Mint",
+          "parttypename": "Linux filesystem",
+          "children": []
+        }
+      ]
+    }
+  ]
+}
