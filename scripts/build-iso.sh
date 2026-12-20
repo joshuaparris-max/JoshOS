@@ -159,6 +159,15 @@ while IFS= read -r -d '' cfg; do
   sed -i     -e 's/Arch Linux install medium/Josh OS live/g'     -e 's/Arch Linux/Josh OS/g'     "$cfg"
 done < <(find "$GENERATED_PROFILE" -type f \( -name '*.cfg' -o -name '*.conf' \) -print0)
 
+# Preserve both physical display and serial evidence in BIOS/UEFI boots.
+# Port the existing Stage 0 diagnostic behavior; do not append duplicate arguments.
+while IFS= read -r -d '' cfg; do
+  sed -i -E '/^[[:space:]]*APPEND[[:space:]]/ { /(^|[[:space:]])console=ttyS0([,[:space:]]|$)/! s/$/ console=tty0 console=ttyS0,115200n8/; }' "$cfg"
+done < <(find "$GENERATED_PROFILE" -type f -name '*.cfg' -print0)
+while IFS= read -r -d '' conf; do
+  sed -i -E '/^[[:space:]]*options[[:space:]]/ { /(^|[[:space:]])console=ttyS0([,[:space:]]|$)/! s/$/ console=tty0 console=ttyS0,115200n8/; }' "$conf"
+done < <(find "$GENERATED_PROFILE" -type f -name '*.conf' -print0)
+
 bash "$ROOT/scripts/check-network-platform.sh" "$GENERATED_PROFILE"
 bash "$ROOT/scripts/check-product-browser.sh" "$GENERATED_PROFILE"
 
