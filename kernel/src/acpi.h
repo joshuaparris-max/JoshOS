@@ -46,6 +46,25 @@ typedef struct {
     uint16_t flags;
 } acpi_irq_override_t;
 
+/*
+ * Minimal FADT power fields used by the native power manager. The S5 sleep
+ * types come from a bounded scan of the DSDT _S5 package; this is not a
+ * general AML evaluator.
+ */
+typedef struct {
+    uint8_t found;
+    uint8_t reset_supported;
+    uint8_t pm1_control_length;
+    uint8_t reset_value;
+    uint8_t s5_valid;
+    uint8_t s5_sleep_type_a;
+    uint8_t s5_sleep_type_b;
+    uint32_t pm1a_control_block;
+    uint32_t pm1b_control_block;
+    uint32_t flags;
+    uint64_t reset_register_address;
+} acpi_power_info_t;
+
 typedef struct {
     uint64_t local_apic_address;
     uint32_t madt_flags;
@@ -55,6 +74,7 @@ typedef struct {
     uint32_t ioapic_count;
     acpi_irq_override_t overrides[ACPI_MAX_ISO];
     uint32_t override_count;
+    acpi_power_info_t power;
 } acpi_platform_info_t;
 
 acpi_status_t acpi_discover(

@@ -8,6 +8,8 @@
 #define XSDT_ADDR 0x2000u
 #define MADT_ADDR 0x3000u
 #define RSDT_ADDR 0x4000u
+#define FADT_ADDR 0x5000u
+#define DSDT_ADDR 0x6000u
 
 static unsigned char memory[MEMORY_BYTES];
 static int failures;
@@ -88,16 +90,75 @@ static void build_madt(void) {
 
 static void build_xsdt(void) {
     unsigned char *xsdt = memory + XSDT_ADDR;
-    make_sdt_header(xsdt, "XSDT", 44);
+    make_sdt_header(xsdt, "XSDT", 52);
     put64(xsdt + 36, MADT_ADDR);
-    fix_checksum(xsdt, 44, 9);
+    put64(xsdt + 44, FADT_ADDR);
+    fix_checksum(xsdt, 52, 9);
 }
 
 static void build_rsdt(void) {
     unsigned char *rsdt = memory + RSDT_ADDR;
-    make_sdt_header(rsdt, "RSDT", 40);
+    make_sdt_header(rsdt, "RSDT", 44);
     put32(rsdt + 36, MADT_ADDR);
-    fix_checksum(rsdt, 40, 9);
+    put32(rsdt + 40, FADT_ADDR);
+    fix_checksum(rsdt, 44, 9);
+}
+
+static size_t encode_aml_integer(unsigned char *p, uint8_t value) {
+    if (value <= 1u) {
+        p[0] = value;
+        return 1u;
+    }
+    p[0] = 0x0au;
+    p[1] = value;
+    return 2u;
+}
+
+static void build_dsdt(uint8_t sleep_type_a, uint8_t sleep_type_b) {
+    unsigned char *dsdt = memory + DSDT_ADDR;
+    unsigned char elements[8];
+    size_t element_bytes = 0;
+    element_bytes += encode_aml_integer(elements + element_bytes, sleep_type_a);
+    element_bytes += encode_aml_integer(elements + element_bytes, sleep_type_b);
+    element_bytes += encode_aml_integer(elements + element_bytes, 0);
+    element_bytes += encode_aml_integer(elements + element_bytes, 0);
+
+    size_t package_length = 1u + 1u + element_bytes;
+    size_t length = 36u + 5u + 1u + package_length;
+    make_sdt_header(dsdt, "DSDT", (uint32_t)length);
+
+    unsigned offset = 36u;
+    dsdt[offset++] = 0x08u;
+    dsdt[offset++] = '_';
+    dsdt[offset++] = 'S';
+    dsdt[offset++] = '5';
+    dsdt[offset++] = '_';
+    dsdt[offset++] = 0x12u;
+    dsdt[offset++] = (unsigned char)package_length;
+    dsdt[offset++] = 4u;
+    memcpy(dsdt + offset, elements, element_bytes);
+    offset += element_bytes;
+
+    expect("DSDT length fixture", offset == length);
+    fix_checksum(dsdt, length, 9);
+}
+
+static void build_fadt(void) {
+    unsigned char *fadt = memory + FADT_ADDR;
+    const uint32_t length = 148u;
+    make_sdt_header(fadt, "FACP", length);
+    put32(fadt + 40, DSDT_ADDR);
+    put32(fadt + 64, 0x604u);
+    put32(fadt + 68, 0u);
+    fadt[89] = 2u;
+    put32(fadt + 112, 1u << 10);
+    fadt[116] = 1u;
+    fadt[117] = 8u;
+    fadt[118] = 0u;
+    fadt[119] = 1u;
+    put64(fadt + 120, 0xcf9u);
+    fadt[128] = 0x06u;
+    fix_checksum(fadt, length, 9);
 }
 
 static void build_rsdp(unsigned revision) {
@@ -120,6 +181,8 @@ static void build_rsdp(unsigned revision) {
 static void build_fixture(unsigned revision) {
     memset(memory, 0, sizeof(memory));
     build_madt();
+    build_dsdt(0, 0);
+    build_fadt();
     build_xsdt();
     build_rsdt();
     build_rsdp(revision);
@@ -161,6 +224,57 @@ static void test_valid_xsdt(void) {
     expect("resolve default IRQ1",
            acpi_resolve_isa_irq(&info, 1, &gsi, &flags) &&
            gsi == 1 && flags == 0);
+    expect("FADT found", info.power.found);
+    expect("PM1a control block",
+           info.power.pm1a_control_block == 0x604u &&
+           info.power.pm1_control_length == 2u);
+    expect("ACPI reset register",
+           info.power.reset_supported &&
+           info.power.reset_register_address == 0xcf9u &&
+           info.power.reset_value == 0x06u);
+    expect("DSDT S5 sleep types",
+           info.power.s5_valid &&
+           info.power.s5_sleep_type_a == 0 &&
+           info.power.s5_sleep_type_b == 0);
+}
+
+static void test_s5_byte_prefix(void) {
+    build_fixture(2);
+    build_dsdt(5, 7);
+    acpi_platform_info_t info;
+    expect("S5 byte-prefixed discover",
+           acpi_discover(RSDP_ADDR, reader, 0, &info) == ACPI_OK);
+    expect("S5 byte-prefixed values",
+           info.power.s5_valid &&
+           info.power.s5_sleep_type_a == 5 &&
+           info.power.s5_sleep_type_b == 7);
+}
+
+static void test_missing_fadt(void) {
+    build_fixture(2);
+    unsigned char *xsdt = memory + XSDT_ADDR;
+    put64(xsdt + 44, 0);
+    fix_checksum(xsdt, 52, 9);
+    acpi_platform_info_t info;
+    expect("discover without FADT",
+           acpi_discover(RSDP_ADDR, reader, 0, &info) == ACPI_OK);
+    expect("power unavailable without FADT", !info.power.found);
+}
+
+static void test_bad_fadt_ignored(void) {
+    build_fixture(2);
+    memory[FADT_ADDR + 10] ^= 1u;
+    acpi_platform_info_t info;
+    expect("bad FADT ignored",
+           acpi_discover(RSDP_ADDR, reader, 0, &info) == ACPI_OK);
+    expect("bad FADT power unavailable", !info.power.found);
+
+    build_fixture(2);
+    memory[DSDT_ADDR + 10] ^= 1u;
+    expect("bad DSDT does not break MADT/FADT",
+           acpi_discover(RSDP_ADDR, reader, 0, &info) == ACPI_OK);
+    expect("bad DSDT leaves FADT but no S5",
+           info.power.found && !info.power.s5_valid);
 }
 
 static void test_rsdt_fallback(void) {
@@ -193,6 +307,9 @@ static void test_bad_entry_length(void) {
 
 int main(void) {
     test_valid_xsdt();
+    test_s5_byte_prefix();
+    test_missing_fadt();
+    test_bad_fadt_ignored();
     test_rsdt_fallback();
     test_bad_checksum();
     test_bad_entry_length();

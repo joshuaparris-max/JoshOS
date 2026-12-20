@@ -200,19 +200,20 @@ static acpi_status_t parse_madt(
     return ACPI_OK;
 }
 
-static acpi_status_t find_madt_in_root(
+static acpi_status_t find_table_in_root(
     uint64_t root_physical,
     uint32_t entry_size,
-    const char *expected_signature,
+    const char *root_signature,
+    const char *table_signature,
     acpi_reader_fn reader,
     void *context,
-    acpi_platform_info_t *info
+    uint64_t *table_out
 ) {
     unsigned char header[ACPI_SDT_HEADER_SIZE];
     acpi_status_t status =
         read_sdt_header(reader, context, root_physical, header);
     if (status != ACPI_OK) return status;
-    if (!bytes_equal(header, expected_signature, 4)) {
+    if (!bytes_equal(header, root_signature, 4)) {
         return ACPI_BAD_SIGNATURE;
     }
 
@@ -245,13 +246,247 @@ static acpi_status_t find_madt_in_root(
                 table_header, sizeof(table_header))) {
             return ACPI_READ_ERROR;
         }
-        if (!bytes_equal(table_header, "APIC", 4)) continue;
+        if (!bytes_equal(table_header, table_signature, 4)) continue;
 
-        return parse_madt(
-            table_physical, reader, context, info);
+        *table_out = table_physical;
+        return ACPI_OK;
     }
 
     return ACPI_NOT_FOUND;
+}
+
+static int match_bytes(
+    const unsigned char *left,
+    const unsigned char *right,
+    size_t length
+) {
+    for (size_t i = 0; i < length; ++i) {
+        if (left[i] != right[i]) return 0;
+    }
+    return 1;
+}
+
+static int parse_aml_package_length(
+    const unsigned char *buffer,
+    size_t length,
+    size_t *offset,
+    uint32_t *length_out
+) {
+    if (*offset >= length) return 0;
+    uint8_t lead = buffer[(*offset)++];
+    uint8_t extra = (uint8_t)(lead >> 6);
+
+    if (extra == 0) {
+        *length_out = lead & 0x3fu;
+        return 1;
+    }
+    if (extra > 3u || *offset + extra > length) return 0;
+
+    uint32_t value = lead & 0x0fu;
+    for (uint8_t i = 0; i < extra; ++i) {
+        value |= (uint32_t)buffer[(*offset)++] << (4u + 8u * i);
+    }
+    *length_out = value;
+    return 1;
+}
+
+static int parse_aml_sleep_type(
+    const unsigned char *buffer,
+    size_t length,
+    size_t *offset,
+    uint8_t *value_out
+) {
+    if (*offset >= length) return 0;
+    uint8_t opcode = buffer[(*offset)++];
+    uint64_t value = 0;
+
+    switch (opcode) {
+        case 0x00: value = 0; break;
+        case 0x01: value = 1; break;
+        case 0x0a:
+            if (*offset + 1u > length) return 0;
+            value = buffer[(*offset)++];
+            break;
+        case 0x0b:
+            if (*offset + 2u > length) return 0;
+            value = read_le16(buffer + *offset);
+            *offset += 2u;
+            break;
+        case 0x0c:
+            if (*offset + 4u > length) return 0;
+            value = read_le32(buffer + *offset);
+            *offset += 4u;
+            break;
+        case 0x0e:
+            if (*offset + 8u > length) return 0;
+            value = read_le64(buffer + *offset);
+            *offset += 8u;
+            break;
+        default:
+            return 0;
+    }
+
+    if (value > 7u) return 0;
+    *value_out = (uint8_t)value;
+    return 1;
+}
+
+/*
+ * Locate Name(_S5, Package(2..4, SLP_TYPa, SLP_TYPb, ...)) in the DSDT.
+ * This is intentionally a bounded byte-pattern scan for the standard root
+ * declaration, not an AML evaluator. Any unknown package encoding leaves S5
+ * unavailable rather than guessing a sleep type.
+ */
+static int find_s5_package(
+    acpi_reader_fn reader,
+    void *context,
+    uint64_t dsdt_physical,
+    uint32_t dsdt_length,
+    acpi_power_info_t *power
+) {
+    static const unsigned char plain[] =
+        {0x08, 0x5f, 0x53, 0x35, 0x5f, 0x12};
+    static const unsigned char rooted[] =
+        {0x08, 0x5c, 0x5f, 0x53, 0x35, 0x5f, 0x12};
+    unsigned char window[512];
+    uint32_t start = ACPI_SDT_HEADER_SIZE;
+
+    while (start < dsdt_length) {
+        uint32_t end = start + (uint32_t)sizeof(window);
+        if (end > dsdt_length) end = dsdt_length;
+        uint32_t window_length = end - start;
+        if (!read_exact(
+                reader, context, dsdt_physical + start,
+                window, window_length)) {
+            return 0;
+        }
+
+        for (uint32_t i = 0;
+             i + sizeof(plain) <= window_length;
+             ++i) {
+            size_t pattern_length = 0;
+            if (match_bytes(window + i, plain, sizeof(plain))) {
+                pattern_length = sizeof(plain);
+            } else if (i + sizeof(rooted) <= window_length &&
+                       match_bytes(window + i, rooted, sizeof(rooted))) {
+                pattern_length = sizeof(rooted);
+            } else {
+                continue;
+            }
+
+            uint64_t package_physical =
+                dsdt_physical + start + i + pattern_length - 1u;
+            uint32_t package_available =
+                dsdt_length - (uint32_t)(start + i + pattern_length - 1u);
+            unsigned char package[128];
+            size_t package_read = package_available < sizeof(package)
+                ? package_available : sizeof(package);
+            if (!read_exact(
+                    reader, context, package_physical,
+                    package, package_read)) {
+                continue;
+            }
+
+            size_t offset = 1; /* skip PackageOp */
+            uint32_t package_length = 0;
+            if (!parse_aml_package_length(
+                    package, package_read, &offset, &package_length)) {
+                continue;
+            }
+            if (package_length < 3u ||
+                package_length > sizeof(package) - 1u ||
+                (size_t)package_length + 1u > package_read ||
+                offset >= package_read) {
+                continue;
+            }
+
+            uint8_t element_count = package[offset++];
+            if (element_count < 2u) continue;
+            if (!parse_aml_sleep_type(
+                    package, package_read, &offset,
+                    &power->s5_sleep_type_a) ||
+                !parse_aml_sleep_type(
+                    package, package_read, &offset,
+                    &power->s5_sleep_type_b)) {
+                continue;
+            }
+
+            power->s5_valid = 1;
+            return 1;
+        }
+
+        if (end == dsdt_length) break;
+        start = end - (uint32_t)(sizeof(rooted) - 1u);
+    }
+
+    return 0;
+}
+
+static acpi_status_t parse_fadt(
+    uint64_t physical,
+    acpi_reader_fn reader,
+    void *context,
+    acpi_platform_info_t *info
+) {
+    unsigned char header[ACPI_SDT_HEADER_SIZE];
+    for (size_t i = 0; i < sizeof(info->power); ++i) {
+        ((unsigned char *)&info->power)[i] = 0;
+    }
+
+    acpi_status_t status =
+        read_sdt_header(reader, context, physical, header);
+    if (status != ACPI_OK) return status;
+    if (!bytes_equal(header, "FACP", 4)) return ACPI_BAD_SIGNATURE;
+
+    uint32_t length = read_le32(header + 4);
+    if (length < 90u) return ACPI_BAD_LENGTH;
+
+    unsigned char table[148];
+    size_t table_size = length < sizeof(table) ? length : sizeof(table);
+    if (!read_exact(reader, context, physical, table, table_size)) {
+        return ACPI_READ_ERROR;
+    }
+
+    info->power.found = 1;
+    info->power.pm1a_control_block = read_le32(table + 64);
+    info->power.pm1b_control_block = read_le32(table + 68);
+    info->power.pm1_control_length = table[89];
+    info->power.flags = length >= 116u ? read_le32(table + 112) : 0;
+
+    if (length >= 129u &&
+        (info->power.flags & (1u << 10)) != 0 &&
+        table[116] == 1u &&
+        table[117] > 0u && table[117] <= 8u) {
+        uint64_t reset_address = read_le64(table + 120);
+        uint8_t reset_value = table[128];
+        if (reset_address != 0 && reset_value != 0) {
+            info->power.reset_supported = 1;
+            info->power.reset_register_address = reset_address;
+            info->power.reset_value = reset_value;
+        }
+    }
+
+    uint64_t dsdt_physical = read_le32(table + 40);
+    if (length >= 148u) {
+        uint64_t extended_dsdt = read_le64(table + 140);
+        if (extended_dsdt != 0) dsdt_physical = extended_dsdt;
+    }
+    if (dsdt_physical != 0) {
+        unsigned char dsdt_header[ACPI_SDT_HEADER_SIZE];
+        acpi_status_t dsdt_status = read_sdt_header(
+            reader, context, dsdt_physical, dsdt_header);
+        if (dsdt_status == ACPI_OK &&
+            bytes_equal(dsdt_header, "DSDT", 4)) {
+            uint32_t dsdt_length = read_le32(dsdt_header + 4);
+            if (dsdt_length > ACPI_SDT_HEADER_SIZE) {
+                (void)find_s5_package(
+                    reader, context, dsdt_physical,
+                    dsdt_length, &info->power);
+            }
+        }
+    }
+
+    return ACPI_OK;
 }
 
 acpi_status_t acpi_discover(
@@ -277,6 +512,10 @@ acpi_status_t acpi_discover(
         checksum_region(reader, reader_context, rsdp_physical, 20);
     if (status != ACPI_OK) return status;
 
+    uint64_t root_physical = 0;
+    uint32_t entry_size = 0;
+    const char *root_signature = 0;
+
     uint8_t revision = rsdp[15];
     if (revision >= 2) {
         if (!read_exact(
@@ -291,17 +530,43 @@ acpi_status_t acpi_discover(
 
         uint64_t xsdt = read_le64(rsdp + 24);
         if (xsdt != 0) {
-            return find_madt_in_root(
-                xsdt, 8, "XSDT", reader, reader_context, info);
+            root_physical = xsdt;
+            entry_size = 8;
+            root_signature = "XSDT";
         }
     }
 
-    uint32_t rsdt = read_le32(rsdp + 16);
-    if (rsdt == 0) return ACPI_NOT_FOUND;
-    return find_madt_in_root(
-        rsdt, 4, "RSDT", reader, reader_context, info);
-}
+    if (root_physical == 0) {
+        uint32_t rsdt = read_le32(rsdp + 16);
+        if (rsdt == 0) return ACPI_NOT_FOUND;
+        root_physical = rsdt;
+        entry_size = 4;
+        root_signature = "RSDT";
+    }
 
+    uint64_t madt_physical = 0;
+    status = find_table_in_root(
+        root_physical, entry_size, root_signature, "APIC",
+        reader, reader_context, &madt_physical);
+    if (status != ACPI_OK) return status;
+    status = parse_madt(
+        madt_physical, reader, reader_context, info);
+    if (status != ACPI_OK) return status;
+
+    uint64_t fadt_physical = 0;
+    if (find_table_in_root(
+            root_physical, entry_size, root_signature, "FACP",
+            reader, reader_context, &fadt_physical) == ACPI_OK) {
+        if (parse_fadt(
+                fadt_physical, reader, reader_context, info) != ACPI_OK) {
+            for (size_t i = 0; i < sizeof(info->power); ++i) {
+                ((unsigned char *)&info->power)[i] = 0;
+            }
+        }
+    }
+
+    return ACPI_OK;
+}
 int acpi_resolve_isa_irq(
     const acpi_platform_info_t *info,
     uint8_t irq,

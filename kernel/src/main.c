@@ -20,6 +20,7 @@
 #include "paging.h"
 #include "panic.h"
 #include "pci.h"
+#include "power.h"
 #include "serial.h"
 #include "scheduler.h"
 #include "shell.h"
@@ -287,6 +288,17 @@ static __attribute__((noreturn)) void kernel_after_paging(void) {
     }
     serial_write("JOSHOS_ACPI_MADT_OK\n");
 
+    power_init(&platform_info);
+    if (platform_info.power.found) {
+        serial_write("JOSHOS_ACPI_FADT_OK\n");
+    }
+    if (platform_info.power.s5_valid) {
+        serial_write("JOSHOS_ACPI_S5_OK\n");
+    }
+    if (platform_info.power.reset_supported) {
+        serial_write("JOSHOS_ACPI_RESET_OK\n");
+    }
+
     apic_status_t apic_status =
         apic_init(&platform_info, &cpu_features);
     if (apic_status != APIC_OK) {
@@ -365,6 +377,12 @@ static __attribute__((noreturn)) void kernel_after_paging(void) {
 #endif
 
     serial_write("JOSHOS_BOOT_OK\n");
+
+#if defined(JOSHOS_POWER_TEST_POWEROFF)
+    power_off();
+#elif defined(JOSHOS_POWER_TEST_REBOOT)
+    power_reboot();
+#endif
 
     int keyboard_irq_proven = 0;
     for (;;) {
