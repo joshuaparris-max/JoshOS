@@ -93,6 +93,22 @@
       },
       "licence": "MIT",
       "classification": "offline-capable"
+    },
+    {
+      "id": "parris-tech-services-llm",
+      "name": "LLM Gladiator Arena",
+      "repo": "Parris-Tech-Services/llm",
+      "commit": "497d5a795f503f7a056e3e1470aa9ca7ab57fe16",
+      "port": 17405,
+      "licence": "ISC",
+      "classification": "offline-capable",
+      "files": {
+        "index.html": "14446430c74d042a61407f2defc257d073dd9390",
+        "package.json": "480de148127d571474d3881065c7471e86134cd9",
+        "README.md": "4874719aa7ee65d4d3c74f603e81b01acda3ba31",
+        "samples/fighter-a.json": "1b97aa3454d96186c4197ebe90e555c7e42dc0b3",
+        "samples/fighter-b.json": "cbf5713ca417b044eb30a175762c2eb5821f4ceb"
+      }
     }
   ],
   "launchers": [

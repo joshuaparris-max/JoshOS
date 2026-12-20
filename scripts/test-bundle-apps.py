@@ -74,8 +74,12 @@ class BundleTests(unittest.TestCase):
         self.assertEqual(lock["schemaVersion"], 2)
         self.assertGreaterEqual(len(lock["apps"]), 2)
         self.assertTrue(all(app["classification"] == "offline-capable" for app in lock["apps"]))
-        self.assertTrue(all(app["licence"] == "MIT" for app in lock["apps"]))
-        self.assertTrue(all({"LICENSE", "index.html"} <= app["files"].keys() for app in lock["apps"]))
+        self.assertTrue(all(app["licence"] in {"MIT", "ISC"} for app in lock["apps"]))
+        self.assertTrue(all({"LICENSE", "package.json"} & app["files"].keys() for app in lock["apps"]))
+        self.assertTrue(all("index.html" in app["files"] for app in lock["apps"]))
+        llm = next(app for app in lock["apps"] if app["id"] == "parris-tech-services-llm")
+        self.assertEqual(llm["licence"], "ISC")
+        self.assertIn("package.json", llm["files"])
         self.assertEqual(lock["launchers"][0]["classification"], "cloud-dependent")
 
     def test_editions_and_private_rejection(self):
@@ -133,6 +137,33 @@ class BundleTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 bundle.validate_lock(lock)
 
+    def test_package_json_licence_evidence_accepts_isc_and_rejects_mismatch(self):
+        manifest = fixture_manifest()
+        app = manifest["apps"][0]
+        app["licence"] = "ISC"
+        app["files"] = {"index.html": SHA_A, "package.json": SHA_B}
+        record = fixture_record(app)
+
+        def data(url, _):
+            if url.endswith("/index.html"):
+                return b"<title>test</title>"
+            if url.endswith("/package.json"):
+                return b'{"license":"ISC"}'
+            return json.dumps({"projects": [record]}).encode()
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            lock = write_lock(manifest, root)
+            with patch.object(bundle, "LOCK", lock), patch.object(bundle, "download", data):
+                bundle.main(root / "isc", "complete")
+                installed = json.loads((root / "isc/opt/josh-os/apps/installed.json").read_text())
+                self.assertEqual(installed["apps"][0]["licence"], "ISC")
+                self.assertIn("package.json", installed["apps"][0]["files"])
+                app["licence"] = "MIT"
+                lock.write_text(json.dumps(manifest))
+                with self.assertRaisesRegex(ValueError, "package licence declaration mismatch"):
+                    bundle.main(root / "mismatch", "complete")
+
     def test_registry_eligibility_requires_public_live_non_fork_non_archived(self):
         app = fixture_manifest()["apps"][0]
         record = fixture_record(app)
@@ -154,7 +185,7 @@ class BundleTests(unittest.TestCase):
     def test_unpinned_or_unlicensed_payloads_are_rejected(self):
         lock = fixture_manifest()
         del lock["apps"][0]["files"]["LICENSE"]
-        with self.assertRaisesRegex(ValueError, "redistribution notice"):
+        with self.assertRaisesRegex(ValueError, "licence evidence"):
             bundle.validate_lock(lock)
         lock = fixture_manifest()
         lock["apps"][0]["licence"] = ""

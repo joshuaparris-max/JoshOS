@@ -36,7 +36,7 @@ fi
 # Overrides allow repeatable slow-host testing and small harness fixtures.
 startup_timeout="${JOSH_BOOT_STARTUP_TIMEOUT:-$startup_timeout}"
 stage_timeout="${JOSH_BOOT_STAGE_TIMEOUT:-$stage_timeout}"
-max_timeout="${JOSH_BOOT_MAX_TIMEOUT:-600}"
+max_timeout="${JOSH_BOOT_MAX_TIMEOUT:-720}"
 for value in "$startup_timeout" "$stage_timeout" "$max_timeout"; do
   [[ "$value" =~ ^[1-9][0-9]*$ ]] || { echo 'Invalid boot timeout' >&2; exit 2; }
 done
@@ -76,8 +76,10 @@ for mode in bios uefi; do
       /^JOSHOS_STAGE dock-audio$/ {if (rank < 3) {rank=3; stage="dock-audio"}}
       /^JOSHOS_STAGE terminal-capture$/ {if (rank < 4) {rank=4; stage="terminal-capture"}}
       /^JOSHOS_STAGE persistence$/ {if (rank < 5) {rank=5; stage="persistence"}}
-      /^JOSHOS_STAGE https$/ {if (rank < 6) {rank=6; stage="https"}}
-      /^JOSHOS_STAGE firefox$/ {if (rank < 7) {rank=7; stage="firefox"}}
+      /^JOSHOS_STAGE offline-apps$/ {if (rank < 6) {rank=6; stage="offline-apps"}}
+      /^JOSHOS_STAGE offline-games$/ {if (rank < 7) {rank=7; stage="offline-games"}}
+      /^JOSHOS_STAGE https$/ {if (rank < 8) {rank=8; stage="https"}}
+      /^JOSHOS_STAGE firefox$/ {if (rank < 9) {rank=9; stage="firefox"}}
       END {print stage}')
     if [[ -n "$next" && "$next" != "$progress" ]]; then
       progress=$next
@@ -87,6 +89,8 @@ for mode in bios uefi; do
     limit=$stage_timeout
     case "$progress" in
       boot) limit=$startup_timeout ;;
+      offline-apps) (( limit >= 120 )) || limit=120 ;;
+      offline-games) (( limit >= 340 )) || limit=340 ;;
       https) (( limit >= 150 )) || limit=150 ;;
       firefox) (( limit >= 230 )) || limit=230 ;;
     esac

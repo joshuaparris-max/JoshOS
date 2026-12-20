@@ -1,0 +1,378 @@
+#!/usr/bin/env node
+/*
+ * Headless Firefox acceptance for the bundled JoshSuite apps.
+ *
+ * Runs inside the live ISO during the existing product boot-acceptance job.
+ * Uses Firefox's WebDriver BiDi endpoint (no Playwright, driver binary, network
+ * service or app-source modification). The first boot starts each app with
+ * synthetic user input and writes a save; the second boot on the same home
+ * disk proves that browser storage and Continue/Load still work.
+ */
+'use strict';
+
+const { spawn, spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const APPS_ROOT = '/opt/josh-os/apps';
+const PROFILE = path.join(os.homedir(), '.local/share/josh-offline-acceptance');
+const MARKER = path.join(PROFILE, 'boot-primed');
+const FIREFOX = process.env.JOSH_FIREFOX || 'firefox';
+
+if (typeof WebSocket === 'undefined') {
+  const result = spawnSync(process.execPath, ['--experimental-websocket', __filename, ...process.argv.slice(2)], { stdio: 'inherit' });
+  process.exit(result.status === null ? 1 : result.status);
+}
+
+const HELPERS = `
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const until = async (fn, ms = 20000) => {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+      try { if (fn()) return true; } catch (error) {}
+      await sleep(100);
+    }
+    throw new Error('timed out waiting for page state');
+  };
+  const click = (selector) => {
+    const element = document.querySelector(selector);
+    if (!element) throw new Error('missing element: ' + selector);
+    if (element.disabled) throw new Error('disabled element: ' + selector);
+    element.click();
+    return element;
+  };
+  const checkNoExternal = () => {
+    const outside = performance.getEntriesByType('resource')
+      .map((entry) => entry.name)
+      .filter((url) => !/^(data:|blob:)/.test(url) && !url.startsWith(location.origin));
+    if (outside.length) throw new Error('external resources: ' + outside.join(', '));
+  };
+`;
+
+function pageScript(body) {
+  return `(async () => {\n${HELPERS}\ntry {\n${body}\n} catch (error) {\nreturn {ok:false, error:String(error && error.stack || error)};\n}\n})()`;
+}
+
+const APPLICATIONS = {
+  'parris-tech-services-delve': {
+    first: pageScript(`
+      await until(() => document.readyState === 'complete' && typeof window.render_game_to_text === 'function');
+      await sleep(400);
+      localStorage.removeItem('sigil-delve-save-v1');
+      click('#new-run-btn');
+      await until(() => { const state = JSON.parse(window.render_game_to_text()); return state.screen === 'game' && state.expedition; });
+      const node = document.querySelector('#map-panel [data-node-id]:not(:disabled)');
+      if (!node) throw new Error('no selectable map node');
+      node.click();
+      await until(() => JSON.parse(window.render_game_to_text()).expedition.currentNodeId);
+      if (!localStorage.getItem('sigil-delve-save-v1')) throw new Error('no Delve save written');
+      checkNoExternal();
+      const state = JSON.parse(window.render_game_to_text());
+      return {ok:true, screen: state.screen, node: state.expedition.currentNodeId};
+    `),
+    second: pageScript(`
+      await until(() => document.readyState === 'complete' && typeof window.render_game_to_text === 'function');
+      if (!localStorage.getItem('sigil-delve-save-v1')) throw new Error('save did not survive reboot');
+      click('#continue-run-btn');
+      await until(() => { const state = JSON.parse(window.render_game_to_text()); return state.screen === 'game' && state.expedition; });
+      checkNoExternal();
+      return {ok:true, resumed:true};
+    `),
+  },
+  'parris-tech-services-marsh': {
+    first: pageScript(`
+      await until(() => document.readyState === 'complete' && document.querySelector('#newBtn'));
+      localStorage.removeItem('grey-march-combined-save-v1');
+      click('#newBtn');
+      await until(() => document.querySelector('#modalChoice0'));
+      click('#modalChoice0');
+      await until(() => document.querySelector('#modalRoot').hidden);
+      click('#saveBtn');
+      await sleep(300);
+      const raw = localStorage.getItem('grey-march-combined-save-v1');
+      if (!raw) throw new Error('no Marsh save written');
+      const state = JSON.parse(raw);
+      if (!state || !state.world) throw new Error('Marsh save is missing its world state');
+      checkNoExternal();
+      return {ok:true, mode: state.mode || null};
+    `),
+    second: pageScript(`
+      await until(() => document.readyState === 'complete' && document.querySelector('#loadBtn'));
+      if (!localStorage.getItem('grey-march-combined-save-v1')) throw new Error('save did not survive reboot');
+      click('#loadBtn');
+      await sleep(400);
+      const raw = localStorage.getItem('grey-march-combined-save-v1');
+      if (!raw || !JSON.parse(raw).world) throw new Error('Marsh save could not be loaded');
+      checkNoExternal();
+      return {ok:true, resumed:true};
+    `),
+  },
+  'parris-tech-services-breach-command': {
+    first: pageScript(`
+      await until(() => document.readyState === 'complete' && typeof window.render_game_to_text === 'function');
+      await sleep(400);
+      localStorage.removeItem('breach_command_save_v1');
+      click('#btn-new-run');
+      await until(() => { const state = JSON.parse(window.render_game_to_text()); return state.screen === 'map' && state.run; });
+      if (!localStorage.getItem('breach_command_save_v1')) throw new Error('no Breach Command save written');
+      checkNoExternal();
+      const state = JSON.parse(window.render_game_to_text());
+      return {ok:true, seed: state.run.seed};
+    `),
+    second: pageScript(`
+      await until(() => document.readyState === 'complete' && typeof window.render_game_to_text === 'function' && document.querySelector('#btn-continue'));
+      if (!localStorage.getItem('breach_command_save_v1')) throw new Error('save did not survive reboot');
+      const button = document.querySelector('#btn-continue');
+      if (button.hidden) throw new Error('Continue Run is hidden despite a save');
+      button.click();
+      await until(() => { const state = JSON.parse(window.render_game_to_text()); return state.screen === 'map' && state.run; });
+      checkNoExternal();
+      return {ok:true, resumed:true};
+    `),
+  },
+  'parris-tech-services-lantern-road': {
+    first: pageScript(`
+      await until(() => document.readyState === 'complete' && typeof window.render_game_to_text === 'function' && window.__lanternRoadTest);
+      for (const key of ['lantern-road-save-v1', 'lantern-road-autosave-v1', 'lantern-road-save-v1-backup']) localStorage.removeItem(key);
+      click('#newGameBtn');
+      const confirm = document.querySelector('[data-action="dialogue-choice"][data-key="newCampaignConfirm"]');
+      if (confirm) confirm.click();
+      await until(() => JSON.parse(window.render_game_to_text()).campaign);
+      window.__lanternRoadTest.startCombat('toll_cutters');
+      await until(() => JSON.parse(window.render_game_to_text()).mode === 'combat');
+      const action = document.querySelector('[data-action="combat-action"]');
+      if (!action) throw new Error('no combat action control');
+      action.click();
+      await sleep(300);
+      click('#saveBtn');
+      await sleep(300);
+      if (!localStorage.getItem('lantern-road-save-v1')) throw new Error('no Lantern Road manual save written');
+      checkNoExternal();
+      return {ok:true, mode: JSON.parse(window.render_game_to_text()).mode};
+    `),
+    second: pageScript(`
+      await until(() => document.readyState === 'complete' && typeof window.render_game_to_text === 'function');
+      if (!localStorage.getItem('lantern-road-save-v1')) throw new Error('manual save did not survive reboot');
+      click('#loadBtn');
+      await until(() => document.querySelector('[data-action="dialogue-choice"][data-key="loadManual"]'));
+      click('[data-action="dialogue-choice"][data-key="loadManual"]');
+      await until(() => JSON.parse(window.render_game_to_text()).campaign);
+      checkNoExternal();
+      return {ok:true, resumed:true};
+    `),
+  },
+  'parris-tech-services-llm': {
+    first: pageScript(`
+      await until(() => document.readyState === 'complete' && document.querySelector('#simulate'));
+      click('#sampleA');
+      click('#sampleB');
+      click('#simulate');
+      await until(() => (document.querySelector('#battleLog').textContent || '').trim().length > 0);
+      checkNoExternal();
+      return {ok:true, logLength: document.querySelector('#battleLog').textContent.trim().length};
+    `),
+    second: pageScript(`
+      await until(() => document.readyState === 'complete' && document.querySelector('#simulate'));
+      checkNoExternal();
+      return {ok:true, launched:true};
+    `),
+  },
+};
+
+const GENERIC = {
+  first: pageScript(`
+    await until(() => document.readyState === 'complete');
+    await sleep(400);
+    checkNoExternal();
+    return {ok:true, title: document.title};
+  `),
+  second: pageScript(`
+    await until(() => document.readyState === 'complete');
+    await sleep(400);
+    checkNoExternal();
+    return {ok:true, title: document.title};
+  `),
+};
+
+function userJs() {
+  const prefs = {
+    'browser.aboutwelcome.enabled': false,
+    'browser.shell.checkDefaultBrowser': false,
+    'browser.startup.homepage_override.mstone': 'ignore',
+    'browser.startup.firstrunSkipsHomepage': true,
+    'browser.sessionstore.resume_from_crash': false,
+    'browser.download.always_ask_before_handling_new_types': false,
+    'browser.download.useDownloadDir': false,
+    'datareporting.policy.dataSubmissionEnabled': false,
+    'toolkit.telemetry.enabled': false,
+    'app.update.auto': false,
+    'app.update.enabled': false,
+    'network.captive-portal-service.enabled': false,
+    'network.connectivity-service.enabled': false,
+  };
+  return Object.entries(prefs)
+    .map(([key, value]) => `user_pref(${JSON.stringify(key)}, ${JSON.stringify(value)});`)
+    .join('\n') + '\n';
+}
+
+function launch() {
+  fs.mkdirSync(PROFILE, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(path.join(PROFILE, 'user.js'), userJs());
+  for (const lock of ['parent.lock', 'lock']) {
+    try { fs.rmSync(path.join(PROFILE, lock), { force: true }); } catch {}
+  }
+  return new Promise((resolve, reject) => {
+    const child = spawn(FIREFOX, [
+      '--headless', '--no-remote', '--profile', PROFILE,
+      '--remote-debugging-port', '0', 'about:blank',
+    ], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, MOZ_HEADLESS: '1' } });
+    let said = '';
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        reject(new Error('Firefox announced no WebDriver BiDi address in 30s: ' + said.slice(-400)));
+      }
+    }, 30000);
+    child.on('error', (error) => {
+      clearTimeout(timer);
+      if (!settled) { settled = true; reject(error); }
+    });
+    child.stderr.on('data', (chunk) => {
+      said += chunk;
+      const match = said.match(/WebDriver BiDi listening on (ws:\/\/\S+)/);
+      if (match && !settled) {
+        settled = true;
+        clearTimeout(timer);
+        resolve({ child, address: match[1] });
+      }
+    });
+    child.on('exit', (code) => {
+      clearTimeout(timer);
+      if (!settled) {
+        settled = true;
+        reject(new Error('Firefox exited before BiDi readiness: ' + code + ' ' + said.slice(-400)));
+      }
+    });
+  });
+}
+
+class Bidi {
+  constructor(socket) {
+    this.socket = socket;
+    this.next = 1;
+    this.waiting = new Map();
+    socket.addEventListener('message', (message) => {
+      let data;
+      try { data = JSON.parse(message.data); } catch { return; }
+      if (data.id && this.waiting.has(data.id)) {
+        const waiter = this.waiting.get(data.id);
+        this.waiting.delete(data.id);
+        if (data.type === 'error') waiter.reject(new Error(`${data.error || 'BiDi error'}: ${data.message || ''}`));
+        else waiter.resolve(data.result);
+      }
+    });
+  }
+
+  static open(address) {
+    return new Promise((resolve, reject) => {
+      if (typeof WebSocket === 'undefined') {
+        reject(new Error('Node WebSocket API unavailable'));
+        return;
+      }
+      const socket = new WebSocket(`${address}/session`);
+      socket.addEventListener('open', () => resolve(new Bidi(socket)));
+      socket.addEventListener('error', () => reject(new Error(`cannot connect to ${address}`)));
+    });
+  }
+
+  send(method, params = {}, timeoutMs = 60000) {
+    const id = this.next++;
+    this.socket.send(JSON.stringify({ id, method, params }));
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.waiting.delete(id);
+        reject(new Error(`${method} timed out`));
+      }, timeoutMs);
+      this.waiting.set(id, {
+        resolve: (value) => { clearTimeout(timer); resolve(value); },
+        reject: (error) => { clearTimeout(timer); reject(error); },
+      });
+    });
+  }
+}
+
+function plain(remote) {
+  if (!remote) return undefined;
+  if (remote.type === 'array') return remote.value.map(plain);
+  if (remote.type === 'object') return Object.fromEntries(remote.value.map(([key, value]) => [key, plain(value)]));
+  return remote.value;
+}
+
+async function main() {
+  const installed = JSON.parse(fs.readFileSync(path.join(APPS_ROOT, 'installed.json'), 'utf8')).apps;
+  const firstBoot = !fs.existsSync(MARKER);
+  const phase = firstBoot ? 'first' : 'second';
+  let child = null;
+  let bidi = null;
+  try {
+    const started = await launch();
+    child = started.child;
+    bidi = await Bidi.open(started.address);
+    await bidi.send('session.new', { capabilities: {} });
+    const tree = await bidi.send('browsingContext.getTree', {});
+    if (!tree.contexts || !tree.contexts.length) throw new Error('Firefox returned no browsing context');
+    const context = tree.contexts[0].context;
+
+    for (const app of installed) {
+      const tests = APPLICATIONS[app.id] || GENERIC;
+      const expression = tests[phase] || GENERIC[phase];
+      console.log(`JOSHOS_OFFLINE_APP_CHECK ${app.id} ${phase}`);
+      await bidi.send('browsingContext.navigate', {
+        context,
+        url: `http://127.0.0.1:${app.port}/`,
+        wait: 'complete',
+      }, 45000);
+      const result = await bidi.send('script.evaluate', {
+        target: { context },
+        expression,
+        awaitPromise: true,
+        resultOwnership: 'none',
+      }, 90000);
+      const value = plain(result.result);
+      if (!value || value.ok !== true) {
+        throw new Error(`${app.id} ${phase} failed: ${value && value.error || 'no result'}`);
+      }
+      console.log(`JOSHOS_OFFLINE_APP_OK ${app.id} ${phase}`);
+    }
+
+    if (firstBoot) {
+      fs.writeFileSync(MARKER, installed.map((app) => app.id).join('\n') + '\n');
+      spawnSync('sync', { stdio: 'ignore' });
+      console.log('JOSHOS_OFFLINE_APPS_PRIMED');
+    } else {
+      console.log('JOSHOS_OFFLINE_APPS_RESTORED');
+    }
+  } finally {
+    if (bidi) await bidi.send('browser.close', {}, 5000).catch(() => {});
+    if (child && child.exitCode === null) {
+      await new Promise((resolve) => {
+        const timer = setTimeout(() => {
+          if (child.exitCode === null) child.kill('SIGKILL');
+          resolve();
+        }, 5000);
+        child.on('exit', () => { clearTimeout(timer); resolve(); });
+      });
+    }
+  }
+}
+
+if (require.main === module) {
+  main().catch((error) => {
+    console.error('JOSHOS_OFFLINE_APPS_FAIL ' + (error && error.stack || error));
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { APPLICATIONS, GENERIC, pageScript };
