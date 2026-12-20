@@ -30,6 +30,7 @@
     movq %rsp, %r12
     andq $-16, %rsp
     movq $\vector, %rdi
+    movq 128(%r12), %rsi /* interrupted CS after 15 GPRs and RIP */
     call interrupt_dispatch
     movq %r12, %rsp
 
