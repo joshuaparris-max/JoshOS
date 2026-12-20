@@ -36,9 +36,12 @@ void scheduler_yield(void);
 /* BSP-only event wait. Predicate is tested with IRQs disabled, then the
  * caller leaves the run queue until notification or absolute PIT deadline.
  * Returns 1 ready, 0 timed out, -1 invalid. IRQ notification never switches. */
-typedef int (*scheduler_predicate_t)(void);
-int scheduler_wait_input(scheduler_predicate_t ready, uint64_t deadline);
-void scheduler_input_irq(void);
+typedef int (*scheduler_predicate_t)(void *context);
+int scheduler_wait_event(scheduler_predicate_t ready, void *context, uint64_t deadline);
+int scheduler_wait_input(uint64_t deadline);
+/* Local IRQs must be disabled. Notify never schedules. */
+void scheduler_notify_events(void);
+int scheduler_cancel_thread(uint64_t id);
 /* Current CPU only; block until target exits. Reject invalid or cyclic waits. */
 int scheduler_wait_thread(uint64_t target_id);
 __attribute__((noreturn)) void scheduler_exit_current(void);

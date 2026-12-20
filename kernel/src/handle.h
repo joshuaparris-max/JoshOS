@@ -10,7 +10,7 @@
 /* Initial real static kernel objects. File objects will require an explicit
  * retained-reference and destructor contract before being added. */
 typedef enum { HANDLE_NONE = 0, HANDLE_CONSOLE, HANDLE_INPUT, HANDLE_PCI_INVENTORY,
-    HANDLE_WORKSPACE, HANDLE_PROGRAM, HANDLE_FILE } handle_kind_t;
+    HANDLE_WORKSPACE, HANDLE_PROGRAM, HANDLE_FILE, HANDLE_DISPLAY } handle_kind_t;
 typedef struct {
     uint64_t token;
     handle_kind_t kind;

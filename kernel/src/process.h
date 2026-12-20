@@ -3,6 +3,7 @@
 
 #include "paging.h"
 #include "handle.h"
+#include "native_abi.h"
 #include <stddef.h>
 #include "scheduler.h"
 #include <stdint.h>
@@ -69,6 +70,12 @@ uint64_t process_current_handle(handle_kind_t kind, uint32_t rights);
 uint64_t process_current_duplicate(uint64_t token, uint32_t rights);
 int process_current_lookup(uint64_t token, handle_entry_t *entry);
 int process_current_close(uint64_t token);
+int process_grant_display(process_t *process);
+uint64_t process_current_parent(void);
+int64_t process_current_ipc_send(uint64_t target, const void *bytes, uint32_t length);
+int64_t process_current_ipc_receive(josh_ipc_packet_t *packet, uint64_t deadline);
+int process_session_preemption_begin(uint64_t *previous_cr0);
+void process_session_preemption_end(uint64_t previous_cr0);
 uint64_t process_current_attach_file(uint32_t vfs_handle, uint32_t rights);
 process_status_t process_wait_child(uint64_t pid, uint64_t *status);
 int process_elf_self_test(void);

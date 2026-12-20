@@ -34,6 +34,8 @@ struct process {
     uint64_t user_entry;
     uint64_t user_stack_top;
     handle_table_t handles;
+    josh_ipc_packet_t mailbox[4];
+    uint32_t mailbox_head, mailbox_count;
     uint32_t owned_count;
     uint64_t owned_frames[PROCESS_IMAGE_MAX_PAGES + 1u];
 };
@@ -59,6 +61,8 @@ static void clear_process(process_t *process) {
     process->user_entry = 0;
     process->user_stack_top = 0;
     handle_reset(&process->handles);
+    process->mailbox_head = 0;
+    process->mailbox_count = 0;
     process->owned_count = 0;
 }
 
@@ -82,6 +86,57 @@ int process_current_has_right(handle_kind_t kind, uint32_t rights) {
 static process_t *current_user(void) {
     process_t *p = find_by_thread_id(scheduler_current_thread_id());
     return p && p->user_mode && p->state == PROCESS_RUNNING ? p : 0;
+}
+int process_grant_display(process_t *p) {
+    return p && p->state == PROCESS_READY && p->parent_id == 0 &&
+        handle_grant(&p->handles, HANDLE_DISPLAY, HANDLE_WRITE | HANDLE_QUERY) != 0;
+}
+uint64_t process_current_parent(void) {
+    process_t *p = current_user();
+    return p ? p->parent_id : 0;
+}
+static int mailbox_ready(void *context) {
+    process_t *p = context;
+    return p && p->mailbox_count != 0;
+}
+int64_t process_current_ipc_send(uint64_t target, const void *bytes, uint32_t length) {
+    if (!bytes || !length || length > JOSH_IPC_MAX) return JOSH_ERR_INVALID;
+    uint64_t flags = interrupts_save_disable();
+    process_t *sender = current_user();
+    process_t *receiver = find_by_thread_id(target);
+    int64_t result = JOSH_ERR_DENIED;
+    if (!sender || !receiver || sender == receiver ||
+        (receiver->state != PROCESS_READY && receiver->state != PROCESS_RUNNING) ||
+        (receiver->parent_id != sender->pid && sender->parent_id != receiver->pid)) goto done;
+    if (receiver->mailbox_count == 4u) { result = JOSH_ERR_RESOURCE; goto done; }
+    uint32_t slot = (receiver->mailbox_head + receiver->mailbox_count) % 4u;
+    josh_ipc_packet_t *packet = &receiver->mailbox[slot];
+    packet->sender = sender->pid;
+    packet->length = length;
+    packet->reserved = 0;
+    const uint8_t *src = bytes;
+    for (uint32_t i = 0; i < JOSH_IPC_MAX; ++i) packet->bytes[i] = i < length ? src[i] : 0;
+    receiver->mailbox_count++;
+    scheduler_notify_events();
+    result = length;
+done:
+    interrupts_restore(flags);
+    return result;
+}
+int64_t process_current_ipc_receive(josh_ipc_packet_t *packet, uint64_t deadline) {
+    process_t *p = current_user();
+    if (!p || !packet) return JOSH_ERR_DENIED;
+    uint64_t flags = interrupts_save_disable();
+    int ready = scheduler_wait_event(mailbox_ready, p, deadline);
+    int64_t result = ready < 0 ? JOSH_ERR_IO : 0;
+    if (ready > 0 && p->mailbox_count) {
+        *packet = p->mailbox[p->mailbox_head];
+        p->mailbox_head = (p->mailbox_head + 1u) % 4u;
+        --p->mailbox_count;
+        result = packet->length;
+    }
+    interrupts_restore(flags);
+    return result;
 }
 static int grant_session(process_t *p, uint32_t workspace, int launch) {
     if (!p || p->state != PROCESS_BUILDING || (workspace & ~(HANDLE_READ | HANDLE_WRITE))) return 0;
@@ -463,9 +518,32 @@ process_status_t process_wait(process_t *process, uint64_t *status_out) {
     return PROCESS_OK;
 }
 
+/* Only session-created userspace descendants can be cancelled. They execute
+ * on this BSP, and all blocking syscalls release CPU ownership with no
+ * external locks held. No cross-CPU kill or arbitrary kernel cancellation. */
+static int reap_descendants(process_t *parent) {
+    for (uint32_t i = 0; i < PROCESS_MAX; ++i) {
+        process_t *child = &processes[i];
+        if (child->state == PROCESS_UNUSED || child->parent_id != parent->pid) continue;
+        if (!reap_descendants(child)) return 0;
+        if (child->state == PROCESS_READY || child->state == PROCESS_RUNNING) {
+            if (!scheduler_cancel_thread(child->thread_id)) return 0;
+            child->state = PROCESS_FAULTED;
+            child->exit_status = UINT64_MAX;
+        }
+        if (process_destroy(child) != PROCESS_OK) return 0;
+    }
+    return 1;
+}
+static void terminate_descendants(process_t *p) {
+    if (reap_descendants(p)) return;
+    serial_write("JOSHOS_ERROR_DESCENDANT_REAP\n");
+    for (;;) __asm__ volatile ("cli; hlt");
+}
 int process_mark_exit_current(uint64_t status) {
     process_t *process = find_by_thread_id(scheduler_current_thread_id());
     if (!process || process->state != PROCESS_RUNNING) return 0;
+    terminate_descendants(process);
     close_process_handles(process);
     process->state = PROCESS_EXITED;
     process->exit_status = status;
@@ -475,6 +553,7 @@ int process_mark_exit_current(uint64_t status) {
 int process_mark_fault_current(uint64_t vector, uint64_t error_code) {
     process_t *process = find_by_thread_id(scheduler_current_thread_id());
     if (!process || process->state != PROCESS_RUNNING) return 0;
+    terminate_descendants(process);
     close_process_handles(process);
     process->state = PROCESS_FAULTED;
     process->exit_status =
@@ -790,6 +869,21 @@ static const uint8_t preempt_hog_program[] = {
     0xcd,0x80,0x0f,0x0b
 };
 
+/* Native session runs audited integer-only programs with BSP timer
+ * preemption. #NM is contained; full FPU/SIMD context is still a distinct gate. */
+int process_session_preemption_begin(uint64_t *previous_cr0) {
+    if (!previous_cr0 || user_preemption_lane || process_live_count() != 0 ||
+        !timer_frequency_hz() || (scheduler_current_thread_id() >> 32)) return 0;
+    __asm__ volatile ("mov %%cr0,%0" : "=r"(*previous_cr0));
+    uint64_t restricted = *previous_cr0 | (UINT64_C(1) << 3);
+    __asm__ volatile ("mov %0,%%cr0" :: "r"(restricted) : "memory");
+    user_preemption_lane = 1;
+    return 1;
+}
+void process_session_preemption_end(uint64_t previous_cr0) {
+    user_preemption_lane = 0;
+    __asm__ volatile ("mov %0,%%cr0" :: "r"(previous_cr0) : "memory");
+}
 int process_preemption_self_test(void) {
     if (process_live_count() != 0 || !timer_frequency_hz() ||
         (scheduler_current_thread_id() >> 32) != 0) return 0;

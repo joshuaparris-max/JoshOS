@@ -110,7 +110,7 @@ obj/build_identity.h: FORCE
 
 obj/src/main.o obj/src/userspace.o: obj/build_identity.h
 
-USER_APPS := $(addprefix obj-user/,$(addsuffix .elf,init shell hello fail))
+USER_APPS := $(addprefix obj-user/,$(addsuffix .elf,init shell hello fail compositor tile_a tile_b))
 obj/src/native_apps.o: $(USER_APPS)
 obj-user/%.elf: userspace/apps.c userspace/start.S userspace/link.ld src/native_abi.h
 	mkdir -p $(dir $@)
