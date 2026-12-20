@@ -88,6 +88,12 @@ const APPLICATIONS = {
       await until(() => document.querySelector('#modalChoice0'));
       click('#modalChoice0');
       await until(() => document.querySelector('#modalRoot').hidden);
+      const beforeCamp = document.querySelector('#statusStrip').textContent;
+      const camp = Array.from(document.querySelectorAll('#worldSide button')).find((button) => button.textContent.trim() === 'Make camp');
+      if (!camp) throw new Error('no Make camp control');
+      await sleep(100);
+      camp.click();
+      await until(() => document.querySelector('#statusStrip').textContent !== beforeCamp);
       click('#saveBtn');
       await sleep(300);
       const raw = localStorage.getItem('grey-march-combined-save-v1');
@@ -95,17 +101,21 @@ const APPLICATIONS = {
       const state = JSON.parse(raw);
       if (!state || !state.world) throw new Error('Marsh save is missing its world state');
       checkNoExternal();
-      return {ok:true, mode: state.mode || null};
+      return {ok:true, mode: state.mode || null, day: state.day};
     `),
     second: pageScript(`
       await until(() => document.readyState === 'complete' && document.querySelector('#loadBtn'));
-      if (!localStorage.getItem('grey-march-combined-save-v1')) throw new Error('save did not survive reboot');
-      click('#loadBtn');
-      await sleep(400);
       const raw = localStorage.getItem('grey-march-combined-save-v1');
-      if (!raw || !JSON.parse(raw).world) throw new Error('Marsh save could not be loaded');
+      if (!raw || !JSON.parse(raw).world) throw new Error('save did not survive reboot');
+      const saved = JSON.parse(raw);
+      const beforeLoad = document.querySelector('#statusStrip').textContent;
+      click('#loadBtn');
+      await sleep(500);
+      const afterLoad = document.querySelector('#statusStrip').textContent;
+      if (afterLoad === beforeLoad) throw new Error('Marsh Load did not change observable game state');
+      if (!afterLoad.includes('Day ' + saved.day)) throw new Error('Marsh Load did not show the saved day');
       checkNoExternal();
-      return {ok:true, resumed:true};
+      return {ok:true, resumed:true, day: saved.day};
     `),
   },
   'parris-tech-services-breach-command': {

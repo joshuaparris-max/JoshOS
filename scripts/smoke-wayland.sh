@@ -121,7 +121,9 @@ for mode in bios uefi; do
   cat "out/qemu-$mode.log"
   [[ "$reason" == complete ]] || exit 1
   ! grep -Fq JOSHOS_FAIL "$log" || exit 1
-  for marker in JOSHOS_WAYLAND_TERMINAL_READY JOSHOS_HTTPS_READY "JOSHOS_FIREFOX_$expected"; do
+  offline_marker=JOSHOS_OFFLINE_APPS_PRIMED
+  [[ "$mode" == uefi ]] && offline_marker=JOSHOS_OFFLINE_APPS_RESTORED
+  for marker in JOSHOS_WAYLAND_TERMINAL_READY JOSHOS_HTTPS_READY "JOSHOS_FIREFOX_$expected" "$offline_marker"; do
     grep -Fxq "$marker" <(tr -d '\r' < "$log") || { echo "missing $marker on $mode"; exit 1; }
   done
 done
