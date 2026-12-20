@@ -336,14 +336,12 @@ ahci_status_t ahci_probe(const boot_context_t *boot) {
 
     for (uint32_t i = 0; i < pci_device_count(); ++i) {
         const pci_device_t *device = pci_device_at(i);
-        if (!device || device->class_code != PCI_CLASS_MASS_STORAGE ||
-            device->subclass != PCI_SUBCLASS_SATA ||
-            device->prog_if != PCI_PROGIF_AHCI) continue;
+        if (pci_match_driver(device) != PCI_DRIVER_AHCI) continue;
         controller_found = 1;
 
-        pci_bar_t abar_bar;
-        if (pci_decode_bar(device, 5, &abar_bar) != PCI_OK ||
-            abar_bar.is_io || abar_bar.base == 0) continue;
+        pci_resource_t abar_bar;
+        if (pci_claim_mmio(device, PCI_DRIVER_AHCI, 5, sizeof(hba_mem_t),
+                           &abar_bar) != PCI_OK) continue;
         if (pci_enable_memory_busmaster(device) != PCI_OK) return AHCI_IO_ERROR;
 
         void *mapped = paging_map_mmio(abar_bar.base, sizeof(hba_mem_t));

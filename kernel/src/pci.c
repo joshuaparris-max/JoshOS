@@ -1,5 +1,6 @@
 #include "pci.h"
 #include "io.h"
+#include "spinlock.h"
 
 #define PCI_CONFIG_ADDRESS 0xCF8u
 #define PCI_CONFIG_DATA    0xCFCu
@@ -23,6 +24,9 @@
 
 static pci_device_t devices[PCI_MAX_DEVICES];
 static uint32_t device_count;
+static pci_driver_t owners[PCI_MAX_DEVICES];
+static spinlock_t config_lock = SPINLOCK_INIT;
+static int initialized;
 
 uint32_t pci_config_address(uint8_t bus, uint8_t device,
                             uint8_t function, uint8_t offset) {
@@ -35,8 +39,11 @@ uint32_t pci_config_address(uint8_t bus, uint8_t device,
 
 uint32_t pci_config_read32(uint8_t bus, uint8_t device,
                            uint8_t function, uint8_t offset) {
+    uint64_t flags = spin_lock_irqsave(&config_lock);
     outl(PCI_CONFIG_ADDRESS, pci_config_address(bus, device, function, offset));
-    return inl(PCI_CONFIG_DATA);
+    uint32_t result = inl(PCI_CONFIG_DATA);
+    spin_unlock_irqrestore(&config_lock, flags);
+    return result;
 }
 
 uint16_t pci_config_read16(uint8_t bus, uint8_t device,
@@ -55,13 +62,12 @@ uint8_t pci_config_read8(uint8_t bus, uint8_t device,
 
 void pci_config_write16(uint8_t bus, uint8_t device,
                         uint8_t function, uint8_t offset, uint16_t value) {
-    uint8_t aligned = (uint8_t)(offset & 0xfcu);
-    uint32_t current = pci_config_read32(bus, device, function, aligned);
-    uint32_t shift = (uint32_t)(offset & 2u) * 8u;
-    current &= ~(UINT32_C(0xffff) << shift);
-    current |= (uint32_t)value << shift;
-    outl(PCI_CONFIG_ADDRESS, pci_config_address(bus, device, function, aligned));
-    outl(PCI_CONFIG_DATA, current);
+    if (offset & 1u) return;
+    uint64_t flags = spin_lock_irqsave(&config_lock);
+    outl(PCI_CONFIG_ADDRESS, pci_config_address(bus, device, function, offset));
+    /* Do not write back adjacent W1C status bits. */
+    outw((uint16_t)(PCI_CONFIG_DATA + (offset & 2u)), value);
+    spin_unlock_irqrestore(&config_lock, flags);
 }
 
 pci_storage_kind_t pci_classify_storage(const pci_device_t *device) {
@@ -195,6 +201,9 @@ static void append_visitor(const pci_device_t *device, void *context) {
 }
 
 void pci_init(void) {
+    /* Inventory pointers and claims remain valid until shutdown. */
+    if (initialized) return;
+    initialized = 1;
     device_count = 0;
 
     pci_config_access_t access = {
@@ -236,6 +245,16 @@ const pci_device_t *pci_find_class(uint8_t class_code, uint8_t subclass,
 pci_status_t pci_decode_bar(const pci_device_t *device, uint8_t index,
                             pci_bar_t *bar) {
     if (!device || !bar || index >= 6u) return PCI_BAD_ARGUMENT;
+    if ((device->header_type & PCI_HEADER_TYPE_MASK) != PCI_HEADER_NORMAL)
+        return PCI_UNSUPPORTED_BAR;
+    /* A 64-bit BAR consumes two slots; its high dword is not a BAR. */
+    for (uint8_t i = 0; i < index; ++i) {
+        uint32_t v = device->bars[i];
+        if (!(v & 1u) && ((v >> 1) & 3u) == 2u) {
+            if (i + 1u == index) return PCI_UNSUPPORTED_BAR;
+            ++i;
+        }
+    }
     uint32_t low = device->bars[index];
     if (low == 0 || low == UINT32_MAX) return PCI_NOT_FOUND;
 
@@ -266,6 +285,119 @@ pci_status_t pci_decode_bar(const pci_device_t *device, uint8_t index,
     return PCI_UNSUPPORTED_BAR;
 }
 
+pci_driver_t pci_match_driver(const pci_device_t *device) {
+    if (!device) return PCI_DRIVER_NONE;
+    if (device->vendor_id == 0x8086u && device->device_id == 0x100eu &&
+        device->class_code == 0x02u && device->subclass == 0)
+        return PCI_DRIVER_E1000;
+    if (pci_classify_storage(device) == PCI_STORAGE_AHCI)
+        return PCI_DRIVER_AHCI;
+    return PCI_DRIVER_NONE;
+}
+
+int pci_resource_contains(const pci_resource_t *r, uint64_t offset,
+                          uint64_t length) {
+    return r && r->size && length && offset < r->size &&
+           length <= r->size - offset && r->size - 1u <= UINT64_MAX - r->base;
+}
+
+pci_status_t pci_resource_from_mask(const pci_device_t *device, uint8_t index,
+    uint32_t mask_low, uint32_t mask_high, pci_resource_t *out) {
+    if (!out) return PCI_BAD_ARGUMENT;
+    *out = (pci_resource_t){0};
+    pci_bar_t bar;
+    pci_status_t status = pci_decode_bar(device, index, &bar);
+    if (status != PCI_OK) return status;
+    uint64_t limit = bar.is_64bit ? UINT64_MAX : UINT32_MAX;
+    if (bar.is_io && !(mask_low & 0xffff0000u)) limit = UINT16_MAX;
+    uint64_t mask = (uint64_t)(mask_low & (bar.is_io ? ~UINT32_C(3) :
+                                                      ~UINT32_C(15)));
+    if (bar.is_64bit) mask |= (uint64_t)mask_high << 32;
+    mask &= limit;
+    uint64_t size = ((~mask) & limit) + 1u;
+    if (!bar.base || !mask || !size || (size & (size - 1u)) ||
+        (bar.base & (size - 1u)) || bar.base > limit ||
+        size - 1u > limit - bar.base ||
+        (bar.is_io && (bar.base > UINT16_MAX ||
+                       size - 1u > UINT16_MAX - bar.base)))
+        return PCI_RESOURCE_BOUNDS;
+    *out = (pci_resource_t){bar.base, size, bar.is_io, bar.is_64bit,
+                            bar.prefetchable};
+    return PCI_OK;
+}
+
+static int device_index(const pci_device_t *device) {
+    for (uint32_t i = 0; i < device_count; ++i)
+        if (device == &devices[i]) return (int)i;
+    return -1;
+}
+
+pci_driver_t pci_device_owner(const pci_device_t *device) {
+    int i = device_index(device);
+    return i < 0 ? PCI_DRIVER_NONE : owners[i];
+}
+
+static void select_config(const pci_device_t *d, uint8_t offset) {
+    outl(PCI_CONFIG_ADDRESS, pci_config_address(d->bus, d->device,
+                                               d->function, offset));
+}
+
+/* Only matched, not-yet-owned endpoints are sized. Never size an unknown
+ * firmware display or a live driver BAR. Decode and DMA are temporarily
+ * disabled, both BAR halves restored, then the original command restored.
+ * The caller is the boot BSP, before its driver starts any DMA. */
+pci_status_t pci_claim_mmio(const pci_device_t *device, pci_driver_t driver,
+    uint8_t index, uint64_t length, pci_resource_t *out) {
+    if (!out) return PCI_BAD_ARGUMENT;
+    *out = (pci_resource_t){0};
+    int i = device_index(device);
+    if (i < 0 || driver == PCI_DRIVER_NONE ||
+        pci_match_driver(device) != driver || !length) return PCI_BAD_ARGUMENT;
+    if (owners[i] != PCI_DRIVER_NONE) return PCI_ALREADY_CLAIMED;
+    pci_bar_t bar;
+    pci_status_t status = pci_decode_bar(device, index, &bar);
+    if (status != PCI_OK) return status;
+    if (bar.is_io || !bar.base) return PCI_RESOURCE_BOUNDS;
+    uint8_t offset = (uint8_t)(0x10u + index * 4u);
+    uint64_t flags = spin_lock_irqsave(&config_lock);
+    select_config(device, 0x04);
+    uint16_t command = inw(PCI_CONFIG_DATA);
+    outw(PCI_CONFIG_DATA, command & (uint16_t)~(PCI_COMMAND_IO |
+                    PCI_COMMAND_MEMORY | PCI_COMMAND_BUS_MASTER));
+    if (inw(PCI_CONFIG_DATA) & (PCI_COMMAND_IO | PCI_COMMAND_MEMORY |
+                               PCI_COMMAND_BUS_MASTER)) {
+        outw(PCI_CONFIG_DATA, command);
+        spin_unlock_irqrestore(&config_lock, flags);
+        return PCI_RESOURCE_BOUNDS;
+    }
+    select_config(device, offset);
+    outl(PCI_CONFIG_DATA, UINT32_MAX);
+    if (bar.is_64bit) {
+        select_config(device, (uint8_t)(offset + 4u));
+        outl(PCI_CONFIG_DATA, UINT32_MAX);
+    }
+    select_config(device, offset);
+    uint32_t low = inl(PCI_CONFIG_DATA), high = 0;
+    if (bar.is_64bit) {
+        select_config(device, (uint8_t)(offset + 4u));
+        high = inl(PCI_CONFIG_DATA);
+        outl(PCI_CONFIG_DATA, device->bars[index + 1u]);
+    }
+    select_config(device, offset);
+    outl(PCI_CONFIG_DATA, device->bars[index]);
+    select_config(device, 0x04);
+    outw(PCI_CONFIG_DATA, command);
+    spin_unlock_irqrestore(&config_lock, flags);
+    status = pci_resource_from_mask(device, index, low, high, out);
+    if (status != PCI_OK) return status;
+    if (!pci_resource_contains(out, 0, length)) {
+        *out = (pci_resource_t){0};
+        return PCI_RESOURCE_BOUNDS;
+    }
+    owners[i] = driver;
+    return PCI_OK;
+}
+
 pci_status_t pci_enable_memory_busmaster(const pci_device_t *device) {
     if (!device) return PCI_BAD_ARGUMENT;
     uint16_t command = pci_config_read16(
@@ -289,6 +421,8 @@ const char *pci_status_string(pci_status_t status) {
         case PCI_NOT_FOUND: return "PCI resource not found";
         case PCI_TABLE_FULL: return "PCI device table full";
         case PCI_UNSUPPORTED_BAR: return "unsupported PCI BAR";
+        case PCI_RESOURCE_BOUNDS: return "invalid PCI resource bounds";
+        case PCI_ALREADY_CLAIMED: return "PCI device already claimed";
         default: return "unknown PCI error";
     }
 }
