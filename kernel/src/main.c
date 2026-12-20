@@ -33,6 +33,33 @@ static boot_context_t boot_context;
 static cpu_features_t cpu_features;
 static acpi_platform_info_t platform_info;
 
+
+#ifdef JOSHOS_RING3_INPUT_TEST
+static void seed_ring3_input_events(void) {
+    input_reset();
+    for (uint32_t i = 0; i < INPUT_QUEUE_MAX_EVENTS + 2u; ++i) {
+        input_event_t event = {0};
+        if (i == 0) {
+            event.type = INPUT_EVENT_KEY;
+            event.code = 0x1eu;
+            event.pressed = 1;
+            event.character = 'x';
+        } else if (i == 1) {
+            event.type = INPUT_EVENT_POINTER;
+            event.code = INPUT_POINTER_MOVE;
+            event.value_x = 7;
+            event.value_y = -3;
+            event.buttons = INPUT_BUTTON_LEFT;
+        } else {
+            event.type = INPUT_EVENT_KEY;
+            event.code = (uint16_t)i;
+            event.pressed = 1;
+        }
+        (void)input_push_isr(&event);
+    }
+}
+#endif
+
 static void halt_forever(void) {
     for (;;) __asm__ volatile ("hlt");
 }
@@ -208,6 +235,9 @@ static __attribute__((noreturn)) void kernel_after_paging(void) {
     serial_write("JOSHOS_SCHEDULER_OK\n");
 
 #ifdef JOSHOS_RING3_TEST
+#ifdef JOSHOS_RING3_INPUT_TEST
+    seed_ring3_input_events();
+#endif
     userspace_ring3_self_test();
 #endif
 

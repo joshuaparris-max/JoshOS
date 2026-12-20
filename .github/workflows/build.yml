@@ -76,6 +76,17 @@ jobs:
       - name: Ring 3 syscall smoke test
         run: make ring3-smoke
 
+      - name: Ring 3 input API smoke test
+        run: make ring3-input-smoke
+
+      - name: Retain Ring 3 input evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase9-ring3-input-evidence
+          path: ring3-input-boot.log
+          if-no-files-found: warn
+
       - name: ACPI poweroff and reboot smoke tests
         run: make power-smoke
 

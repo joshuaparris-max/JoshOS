@@ -62,6 +62,21 @@ int main(void) {
     }
     expect("drained", !input_pop(&out));
 
+    input_reset();
+    for (unsigned i = 0; i < 5; ++i) {
+        event.code = (uint16_t)i;
+        expect("fill batch queue", input_push_isr(&event));
+    }
+    input_event_t batch[2];
+    expect("batch bounded read", input_pop_batch(batch, 2) == 2);
+    expect("batch FIFO first", batch[0].code == 0 && batch[1].code == 1);
+    expect("batch next read", input_pop_batch(batch, 2) == 2);
+    expect("batch FIFO second", batch[0].code == 2 && batch[1].code == 3);
+    expect("batch partial read", input_pop_batch(batch, 2) == 1);
+    expect("batch final event", batch[0].code == 4);
+    expect("batch empty", input_pop_batch(batch, 2) == 0);
+    expect("batch null buffer", input_pop_batch(NULL, 2) == 0);
+
     if (failures) return 1;
     puts("input queue tests passed");
     return 0;

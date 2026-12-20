@@ -3,6 +3,9 @@
 
 #include <stdint.h>
 
+#define INPUT_QUEUE_CAPACITY 128u
+#define INPUT_QUEUE_MAX_EVENTS (INPUT_QUEUE_CAPACITY - 1u)
+
 typedef enum {
     INPUT_EVENT_NONE = 0,
     INPUT_EVENT_KEY = 1,
@@ -39,6 +42,7 @@ typedef struct {
 void input_reset(void);
 int input_push_isr(const input_event_t *event);
 int input_pop(input_event_t *event);
+uint64_t input_pop_batch(input_event_t *events, uint64_t capacity);
 uint64_t input_dropped_events(void);
 
 #endif
