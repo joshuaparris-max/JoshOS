@@ -22,17 +22,17 @@ PERSONAL_PATH = "/home/sentinel-owner/private.txt"
 
 JOURNAL = "\n".join(
     [
-        "Dec 20 10:00:00 host kernel: i915 0000:00:02.0: [drm] *ERROR* Atomic update failure on pipe B",
-        "Dec 20 10:00:01 host kernel: i915 failed with contact " + EMAIL,
-        "Dec 20 10:00:02 host kernel: i915 error on device with MAC " + MAC,
-        "Dec 20 10:00:03 host kernel: EXT4-fs error (device sda1): ext4_lookup: deleted inode referenced",
-        "Dec 20 10:00:04 host kernel: usb 1-1: device descriptor read/64, error -71",
-        "Dec 20 10:00:05 host kernel: pcieport 0000:00:1c.0: AER: Multiple Correctable error message received",
-        "Dec 20 10:00:06 host kernel: Out of memory: Killed process 123 (python3)",
-        "Dec 20 10:00:07 host kernel: usb 1-1: SerialNumber: " + SERIAL,
-        "Dec 20 10:00:08 host kernel: i915 error with " + URL + " and " + UUID,
-        "Dec 20 10:00:09 host kernel: EXT4-fs error reading " + PERSONAL_PATH,
-        "Dec 20 10:00:10 host kernel: i915 error token=SENTINEL_TOKEN_VALUE",
+        "i915 0000:00:02.0: [drm] *ERROR* Atomic update failure on pipe B",
+        "i915 failed with contact " + EMAIL,
+        "i915 error on device with MAC " + MAC,
+        "EXT4-fs error (device sda1): ext4_lookup: deleted inode referenced",
+        "usb 1-1: device descriptor read/64, error -71",
+        "pcieport 0000:00:1c.0: AER: Multiple Correctable error message received",
+        "Out of memory: Killed process 123 (python3)",
+        "usb 1-1: SerialNumber: " + SERIAL,
+        "i915 error with " + URL + " and " + UUID,
+        "EXT4-fs error reading " + PERSONAL_PATH,
+        "i915 error token=SENTINEL_TOKEN_VALUE",
     ]
 )
 
@@ -139,6 +139,11 @@ class StabilityChecksTests(unittest.TestCase):
         self.collect()
         self.assertTrue(self.runner.calls)
         self.assertEqual({call[0] for call in self.runner.calls}, {"journalctl", "systemctl"})
+        journal = next(call for call in self.runner.calls if call[0] == "journalctl")
+        self.assertIn("-o", journal)
+        self.assertIn("cat", journal)
+        self.assertIn("-n", journal)
+        self.assertIn("2000", journal)
         for call in self.runner.calls:
             joined = " ".join(call).lower()
             for forbidden in ("rpm", "dnf", "kscreen", "kwin", "dnf", "pacman"):
@@ -162,6 +167,13 @@ class StabilityChecksTests(unittest.TestCase):
         self.assertEqual(result["checks"]["memory"]["status"], "unavailable")
         self.assertIsNone(result["host"]["kernel"])
         self.assertEqual(result["checks"]["graphics"]["drm_present"], False)
+
+    def test_large_journal_is_counted_but_evidence_is_bounded(self):
+        many = "\n".join(f"i915 error line {index}" for index in range(40))
+        result = self.collect(runner=FakeRunner(journal=many))
+        graphics = next(f for f in result["findings"] if f["category"] == "graphics")
+        self.assertEqual(result["checks"]["graphics"]["error_lines"], 40)
+        self.assertEqual(len(graphics["evidence"]), CHECKS.MAX_EVIDENCE_LINES)
 
     def test_source_declares_licence_and_no_network_or_employer_history(self):
         source = (

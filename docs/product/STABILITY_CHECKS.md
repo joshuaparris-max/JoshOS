@@ -35,8 +35,10 @@ Findings use the same `category`, `title`, `status`, `evidence` and
 
 ## Checks and boundaries
 
-- Current-boot kernel journal excerpts, filtered to graphics/driver, storage,
-  USB, PCIe/AER and OOM patterns and capped at 12 redacted lines per finding.
+- Current-boot kernel journal, read with `-o cat` (no timestamp/hostname metadata)
+  and bounded to the last 2000 entries, filtered to graphics/driver, storage,
+  USB, PCIe/AER and OOM patterns. Each finding keeps at most 12 redacted lines;
+  the reported count is not truncated.
 - Optional allowlisted service state (`systemctl is-active`/`is-enabled`) and
   persistent-journal presence.
 - `/proc/version`, allowlisted graphics kernel flags, `/proc/meminfo`, PSI

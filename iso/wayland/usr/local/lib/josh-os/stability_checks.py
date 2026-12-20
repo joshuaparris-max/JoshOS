@@ -255,9 +255,12 @@ def _service_state(run: Callable[..., dict[str, Any]], name: str) -> dict[str, s
 
 def _journal_facts(
     run: Callable[..., dict[str, Any]],
-) -> tuple[str, dict[str, list[str]]]:
-    result = run(["journalctl", "-k", "-b", "--no-pager"], 20)
-    categories: dict[str, list[str]] = {name: [] for name in JOURNAL_CATEGORIES}
+) -> tuple[str, dict[str, dict[str, Any]]]:
+    # -o cat removes timestamps and hostnames; -n bounds input on long boots.
+    result = run(["journalctl", "-b", "-k", "-n", "2000", "--no-pager", "-o", "cat"], 20)
+    categories: dict[str, dict[str, Any]] = {
+        name: {"count": 0, "lines": []} for name in JOURNAL_CATEGORIES
+    }
     status = result.get("status", "error")
     if status != "ok":
         return status, categories
@@ -266,7 +269,10 @@ def _journal_facts(
             continue
         for name in JOURNAL_CATEGORIES:
             if DIAGNOSTIC_PATTERNS[name].search(line):
-                categories[name].append(line.strip())
+                entry = categories[name]
+                entry["count"] += 1
+                if len(entry["lines"]) < MAX_EVIDENCE_LINES:
+                    entry["lines"].append(line.strip())
                 break
     return status, categories
 
@@ -370,7 +376,7 @@ def collect(
     def journal_check(name: str) -> dict[str, Any]:
         if journal_status != "ok":
             return {"status": "unavailable", "error_lines": 0}
-        return {"status": "observed", "error_lines": len(journal[name])}
+        return {"status": "observed", "error_lines": journal[name]["count"]}
 
     graphics = {
         **journal_check("graphics"),
@@ -384,58 +390,58 @@ def collect(
     pcie = journal_check("pcie")
     oom = journal_check("oom")
 
-    if journal["graphics"]:
+    if journal["graphics"]["lines"]:
         findings.append(
             _finding(
                 "graphics-journal",
                 "graphics",
                 "Graphics/driver error messages in the current-boot kernel log",
                 "review-needed",
-                _evidence(journal["graphics"], redact),
+                _evidence(journal["graphics"]["lines"], redact),
                 "Correlate timestamps with the incident and capture display details. Try the existing Safe Graphics boot entry before changing kernel parameters.",
             )
         )
-    if journal["storage"]:
+    if journal["storage"]["lines"]:
         findings.append(
             _finding(
                 "storage-journal",
                 "storage",
                 "Storage error messages in the current-boot kernel log",
                 "review-needed",
-                _evidence(journal["storage"], redact),
+                _evidence(journal["storage"]["lines"], redact),
                 "Attribute errors by device path and type. Check SMART and filesystem health separately; do not add global kernel options speculatively.",
             )
         )
-    if journal["usb"]:
+    if journal["usb"]["lines"]:
         findings.append(
             _finding(
                 "usb-journal",
                 "usb",
                 "USB error messages in the current-boot kernel log",
                 "review-needed",
-                _evidence(journal["usb"], redact),
+                _evidence(journal["usb"]["lines"], redact),
                 "Test cables, ports and the affected device, and compare with previous boots before blaming the internal controller.",
             )
         )
-    if journal["pcie"]:
+    if journal["pcie"]["lines"]:
         findings.append(
             _finding(
                 "pcie-journal",
                 "pcie",
                 "PCIe/AER messages in the current-boot kernel log",
                 "monitoring only",
-                _evidence(journal["pcie"], redact),
+                _evidence(journal["pcie"]["lines"], redact),
                 "Correlate correctable errors with freeze timestamps. Do not disable AER or ASPM without evidence.",
             )
         )
-    if journal["oom"]:
+    if journal["oom"]["lines"]:
         findings.append(
             _finding(
                 "oom-journal",
                 "oom",
                 "Out-of-memory events in the current-boot kernel log",
                 "review-needed",
-                _evidence(journal["oom"], redact),
+                _evidence(journal["oom"]["lines"], redact),
                 "Review memory pressure, swap and application memory limits; preserve the current logs before changing configuration.",
             )
         )
