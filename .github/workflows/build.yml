@@ -104,6 +104,19 @@ jobs:
           path: power-smoke-*.log
           if-no-files-found: warn
 
+      - name: Native userspace interactive session
+        run: make native-session-smoke
+
+      - name: Retain native session evidence and bootable ISO
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-session-evidence
+          path: |
+            native-session-smoke.log
+            JoshOS-native-session-x86_64.iso
+          if-no-files-found: warn
+
       - name: Record checksum
         run: sha256sum JoshOS-0.1-x86_64.iso | tee JoshOS-0.1-x86_64.iso.sha256
 
