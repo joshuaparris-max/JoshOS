@@ -1,0 +1,32 @@
+#!/bin/bash
+# Choose the live session rendering path without disabling KMS.
+#
+# Output: "<mode> <reason> <nomodeset>"
+#   mode:     software | hardware
+#   reason:   safe-graphics | nomodeset | vm | default
+#   nomodeset: 1 when the kernel command line disables modesetting
+#
+# The explicit boot option sets josh.safegraphics=1. It keeps KMS and changes
+# only compositor/client rendering. nomodeset remains an opt-in kernel
+# parameter; Wayland support under it is not guaranteed.
+set -u
+
+cmdline_path="${1:-/proc/cmdline}"
+vendor_path="${2:-/sys/class/dmi/id/sys_vendor}"
+cmdline="$(cat "$cmdline_path" 2>/dev/null || true)"
+vendor="$(cat "$vendor_path" 2>/dev/null || true)"
+
+nomodeset=0
+if grep -qE '(^|[[:space:]])nomodeset([[:space:]]|$)' <<<"$cmdline"; then
+  nomodeset=1
+fi
+
+if grep -qE '(^|[[:space:]])josh\.safegraphics=1([[:space:]]|$)' <<<"$cmdline"; then
+  printf 'software safe-graphics %s\n' "$nomodeset"
+elif (( nomodeset )); then
+  printf 'software nomodeset %s\n' "$nomodeset"
+elif grep -qiE 'qemu|bochs' <<<"$vendor"; then
+  printf 'software vm %s\n' "$nomodeset"
+else
+  printf 'hardware default %s\n' "$nomodeset"
+fi

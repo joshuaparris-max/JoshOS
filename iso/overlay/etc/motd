@@ -12,3 +12,6 @@ Internet and Wi-Fi diagnostics:
 josh-wifi connect prompts securely for the Wi-Fi password.
 josh-network-check verifies NetworkManager, DNS, NTP time, CA certificates,
 routing, and a real HTTPS/TLS connection to https://www.youtube.com/.
+
+Local redacted support export (no network; review before sharing):
+  josh-support-export
