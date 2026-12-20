@@ -1,6 +1,6 @@
 #include "smp.h"
 #include "apic.h"
-#include "heap.h"
+#include "paging.h"
 #include "interrupts.h"
 #include <stddef.h>
 #include <stdint.h>
@@ -48,9 +48,11 @@ smp_status_t smp_init(
     }
 
     for (uint32_t i = 0; i < cpu_count; ++i) {
-        void *stack = kmalloc(SMP_KERNEL_STACK_BYTES);
-        if (!stack) return SMP_NO_MEMORY;
-        cpu_infos[i].stack_base = (uint64_t)(uintptr_t)stack;
+        uint64_t base;
+        if (paging_alloc_guarded_stack(SMP_KERNEL_STACK_BYTES / 4096u, &base) != PAGING_OK ||
+            !paging_verify_guarded_stack(base, SMP_KERNEL_STACK_BYTES / 4096u))
+            return SMP_NO_MEMORY;
+        cpu_infos[i].stack_base = base;
         cpu_infos[i].stack_top =
             cpu_infos[i].stack_base + SMP_KERNEL_STACK_BYTES;
     }

@@ -17,7 +17,7 @@ extern const uint8_t user_elf_probe_end[];
 extern __attribute__((noreturn))
 void user_enter(uint64_t root_phys, uint64_t entry, uint64_t stack_top);
 
-static uint8_t user_kernel_stack[USER_KERNEL_STACK_SIZE] __attribute__((aligned(16)));
+
 
 static void zero_page(void *page) {
     uint64_t *words = (uint64_t *)page;
@@ -91,8 +91,14 @@ __attribute__((noreturn)) void userspace_ring3_self_test(void) {
     }
     serial_write("JOSHOS_USER_PAGING_OK\n");
 
-    uintptr_t kernel_stack_top =
-        (uintptr_t)(user_kernel_stack + sizeof(user_kernel_stack));
+    uint64_t kernel_stack_base;
+    if (paging_alloc_guarded_stack(USER_KERNEL_STACK_SIZE / 4096u, &kernel_stack_base) != PAGING_OK ||
+        !paging_verify_guarded_stack(kernel_stack_base, USER_KERNEL_STACK_SIZE / 4096u)) {
+        serial_write("JOSHOS_ERROR_USER_KERNEL_STACK\n");
+        for (;;) __asm__ volatile ("cli; hlt");
+    }
+    serial_write("JOSHOS_GUARDED_USER_KERNEL_STACK_OK\n");
+    uintptr_t kernel_stack_top = (uintptr_t)(kernel_stack_base + USER_KERNEL_STACK_SIZE);
     kernel_stack_top &= ~(uintptr_t)0x0fu;
     gdt_set_kernel_stack((uint64_t)kernel_stack_top);
 

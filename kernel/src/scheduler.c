@@ -1,4 +1,5 @@
 #include "scheduler.h"
+#include "paging.h"
 #include "serial.h"
 #include <stddef.h>
 #include <stdint.h>
@@ -13,7 +14,7 @@ typedef struct thread {
     uint64_t switches;
     thread_entry_t entry;
     void *argument;
-    uint8_t stack[KERNEL_THREAD_STACK_SIZE] __attribute__((aligned(16)));
+    uint64_t stack_base;
 } thread_t;
 
 extern void context_switch(uint64_t *old_rsp, uint64_t new_rsp);
@@ -41,7 +42,7 @@ static __attribute__((noreturn)) void thread_trampoline(void) {
 }
 
 static uint64_t prepare_initial_stack(thread_t *thread) {
-    uintptr_t top = (uintptr_t)(thread->stack + sizeof(thread->stack));
+    uintptr_t top = (uintptr_t)(thread->stack_base + KERNEL_THREAD_STACK_SIZE);
     top &= ~(uintptr_t)0x0fu;
     top -= sizeof(uint64_t); /* SysV function-entry RSP is 8 mod 16. */
 
@@ -122,6 +123,11 @@ int scheduler_create_kernel_thread(thread_entry_t entry, void *argument, uint64_
         if (threads[i].state != THREAD_UNUSED && threads[i].state != THREAD_DEAD) continue;
 
         thread_t *thread = &threads[i];
+        if (!thread->stack_base &&
+            paging_alloc_guarded_stack(KERNEL_THREAD_STACK_SIZE / 4096u,
+                                       &thread->stack_base) != PAGING_OK) return 0;
+        if (!paging_verify_guarded_stack(thread->stack_base,
+                                         KERNEL_THREAD_STACK_SIZE / 4096u)) return 0;
         thread->id = next_id++;
         thread->state = THREAD_READY;
         thread->switches = 0;

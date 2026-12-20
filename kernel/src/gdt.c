@@ -1,4 +1,5 @@
 #include "gdt.h"
+#include "paging.h"
 #include <stdint.h>
 
 #define DOUBLE_FAULT_STACK_SIZE 16384u
@@ -101,6 +102,13 @@ int gdt_init(void) {
     return cs == GDT_KERNEL_CODE_SELECTOR && tr == GDT_TSS_SELECTOR;
 }
 
+
+int gdt_guard_exception_stack(void) {
+    uint64_t base;
+    if (paging_alloc_guarded_stack(DOUBLE_FAULT_STACK_SIZE / 4096u, &base) != PAGING_OK) return 0;
+    tss.ist1 = base + DOUBLE_FAULT_STACK_SIZE;
+    return paging_verify_guarded_stack(base, DOUBLE_FAULT_STACK_SIZE / 4096u);
+}
 
 void gdt_set_kernel_stack(uint64_t rsp0) {
     tss.rsp0 = rsp0;
