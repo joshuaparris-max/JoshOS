@@ -146,3 +146,26 @@ A range check prevents arithmetic overflow or a read outside the declared early 
 | Build identities | source/artifact evidence | source/artifact evidence | no wire build-ID field; P0.12 defines traceability |
 
 No reserved bytes are repurposed. Future data must use a coordinated versioned extension.
+
+## Version and build provenance (P0.12)
+
+The wire interface is ABI 0.1; the independent native bootstrap syscall numbering is experimental 0.1 (`kernel/src/syscall.h`), with WRITE=1, EXIT=2, GETPID=3. Boot configuration and persistent health-record formats are owned/versioned by JoshBootloader separately. They do not extend the wire ABI. Native init/service IPC and compositor protocols are not yet implemented and must be versioned before general use.
+
+The native kernel logs JOSHOS_KERNEL_SOURCE=<git revision> at entry. The embedded userspace probe logs JOSHOS_USERSPACE_SOURCE=<same revision>:embedded-elf-probe-v1 when loaded; it is part of that kernel artifact, not a separately deployed init. Dirty or non-Git builds must not masquerade as clean release revisions. The source revision alone is not the binary identity; the evidence manifest also records SHA-256 of the built kernel, ISO, loader binaries and reference firmware. The ABI matrix requires the runtime kernel source marker to match the recorded revision across all four boot paths. Reference firmware package versions and exact OVMF code image are recorded; external firmware must not be described as Josh-owned. Coreboot ROM identity and product/userspace service identities require evidence for those supported paths as they land.
+
+## Failure contract and recovery ownership (P0.13)
+
+Success markers never override an error at an earlier required boundary. Keep unmodified serial logs and source/artifact hashes. The following is the experimental policy; future recovery UI/service implementations are not claimed as shipped.
+
+| Boundary / owner | Failure code or stable diagnostic prefix | Destination / recovery |
+|---|---|---|
+| Board reset / JoshFirmware | proposed JOSHFW_ERROR_<stage> (coreboot logs retained until Josh diagnostics exist) | stop unsafe bring-up; known-good firmware or external recovery, never blind flash |
+| Firmware policy / JoshBIOS | proposed JOSHBIOS_ERROR_<stage>; local regression payload has separate markers | diagnostic/setup or recovery entry; do not claim boot success |
+| Legacy loader / JoshBootloader | JOSHBOOT_ERROR_* (CPU_LONG_MODE, STAGING_MEMORY, FILESYSTEM_LOAD, ELF64, etc.) | fail closed or select configured previous/recovery candidate where supported; preserve serial output |
+| UEFI loader / JoshBootloader | JOSHUEFI_ERROR_* (FILESYSTEM, ELF64, GOP, PAGING, EXIT_BOOT_SERVICES, etc.) | return EFI error before handoff; configured candidate fallback where implemented; never continue after failed ExitBootServices |
+| Wire adapter / JoshOS kernel | JOSHOS_ERROR_UNSUPPORTED_BOOT_PROTOCOL, INVALID_BOOT_INFO, NO_MEMORY_MAP, NO_FRAMEBUFFER, UNSUPPORTED_FRAMEBUFFER, NO_PHYSICAL_MAP (JOSHOS_ERROR_ prefix) | halt on invalid contract before allocator; keep serial diagnostic; no claim of recovery until reboot/loader policy |
+| Kernel execution / JoshOS | JOSHOS_ERROR_* or JOSHOS_PANIC_HALT and fault/register evidence | halt safely, retain serial; recovery on next boot through configured loader policy |
+| Native init/services / JoshOS | proposed JOSHINIT_ERROR_<service> | future rescue target, do not mark boot healthy |
+| Desktop/session / JoshOS | proposed JOSHDESKTOP_ERROR_<stage> | future safe shell or recovery desktop, do not mark desktop ready |
+
+JOSHOS_BOOT_OK proves the tested kernel milestone, not successful init, desktop, health acknowledgement or hardware support. The native Ring 3 bootstrap success/exit markers are independent. The existing bootloader rollback and recovery tests prove their own fallback mechanisms, not an implemented OS-wide health acknowledgement service. Phase 23 and the init/desktop phases own that later work.

@@ -47,6 +47,9 @@ jobs:
           mkdir -p abi-evidence
           git rev-parse HEAD > abi-evidence/kernel-source.txt
           git -C abi-producer rev-parse HEAD > abi-evidence/loader-source.txt
+          sha256sum /usr/share/OVMF/OVMF_CODE_4M.fd > abi-evidence/uefi-firmware.sha256
+          dpkg-query -W seabios qemu-system-x86 ovmf > abi-evidence/reference-firmware-packages.txt
+          sha256sum limine-binary/limine-bios.sys limine-binary/BOOTX64.EFI > abi-evidence/limine-artifacts.sha256
           sha256sum kernel/bin/kernel > abi-evidence/kernel.sha256
           sha256sum JoshOS-0.1-x86_64.iso > abi-evidence/iso.sha256
       - name: Limine BIOS and UEFI
@@ -64,6 +67,7 @@ jobs:
             grep -Fx JOSHOS_BOOT_ADAPTER_OK "$log.normalized"
             grep -Fx JOSHOS_BOOT_OK "$log.normalized"
             grep -Fx JOSHOS_BOOT_LOADER=Limine "$log.normalized"
+            grep -Fx "JOSHOS_KERNEL_SOURCE=$(cat abi-evidence/kernel-source.txt)" "$log.normalized"
             rm "$log.normalized"
           done
       - name: JoshBootloader BIOS and UEFI with same kernel
@@ -78,6 +82,7 @@ jobs:
           for log in abi-evidence/josh-bios.log abi-evidence/josh-uefi.log; do
             tr -d '\r' < "$log" > "$log.normalized"
             grep -Fx JOSHOS_BOOT_ABI_SNAPSHOT_OK "$log.normalized"
+            grep -Fx "JOSHOS_KERNEL_SOURCE=$(cat abi-evidence/kernel-source.txt)" "$log.normalized"
             grep -Fx JOSHOS_BOOT_OK "$log.normalized"
           done
           grep -Fx JOSHOS_BOOT_FIRMWARE_TYPE=0x0000000000000001 abi-evidence/josh-bios.log.normalized

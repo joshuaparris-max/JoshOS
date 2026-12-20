@@ -41,6 +41,7 @@ ASFLAGS := \
 CPPFLAGS := \
 	-nostdinc \
 	-I src \
+	-I obj \
 	-I limine-protocol/include \
 	-isystem freestanding-c-hdrs/include \
 	-MMD \
@@ -82,10 +83,23 @@ HOST_TEST_STORAGE := obj-host/test_storage
 HOST_TEST_VFS := obj-host/test_vfs
 HOST_TESTS := $(HOST_TEST_BOOT) $(HOST_TEST_PMM) $(HOST_TEST_CPU) $(HOST_TEST_HEAP) $(HOST_TEST_NET) $(HOST_TEST_NETDEV) $(HOST_TEST_SPINLOCK) $(HOST_TEST_ACPI) $(HOST_TEST_APIC_ROUTE) $(HOST_TEST_PCI) $(HOST_TEST_INPUT) $(HOST_TEST_TIMER) $(HOST_TEST_KEYBOARD) $(HOST_TEST_SMP) $(HOST_TEST_STORAGE) $(HOST_TEST_VFS) $(HOST_TEST_USER_ELF)
 
-.PHONY: all clean distclean host-tests
+.PHONY: all clean distclean host-tests FORCE
 all: bin/$(OUTPUT)
 
 -include $(DEPS)
+
+# Rebuild the identity-dependent objects when the tracked source revision or
+# dirty state changes. The final artifact SHA-256 is recorded outside the binary.
+FORCE:
+
+obj/build_identity.h: FORCE
+	mkdir -p obj
+	@set -e; revision=$(git rev-parse --verify HEAD 2>/dev/null || printf unknown); \
+	  if ! git diff --quiet HEAD -- 2>/dev/null; then revision="$revision-dirty"; fi; \
+	  printf '#define JOSH_SOURCE_REVISION "%s"\n' "$revision" > $@.tmp; \
+	  if ! cmp -s $@.tmp $@; then mv $@.tmp $@; else rm -f $@.tmp; fi
+
+obj/src/main.o obj/src/userspace.o: obj/build_identity.h
 
 bin/$(OUTPUT): $(OBJ) linker-scripts/x86_64.lds
 	mkdir -p $(dir $@)

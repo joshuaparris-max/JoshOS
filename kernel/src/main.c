@@ -1,3 +1,4 @@
+#include "build_identity.h"
 #include <stdint.h>
 #include "timer.h"
 #include "userspace.h"
@@ -240,6 +241,7 @@ static void report_boot_error(boot_status_t status) {
 void kmain(uint64_t loader_magic1, uint64_t loader_magic2, const void *loader_payload) {
     serial_init();
     serial_write("JOSHOS_KERNEL_ENTERED\n");
+    serial_write("JOSHOS_KERNEL_SOURCE=" JOSH_SOURCE_REVISION "\n");
 
     cpu_features = cpu_detect();
     if (!cpu_required_features_present(&cpu_features)) {
