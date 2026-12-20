@@ -1,0 +1,507 @@
+name: JoshOS owner offline transfer
+on:
+  push:
+    branches: ['owner/offline-app-transfer']
+    paths: ['.github/workflows/owner-offline-transfer.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: owner-offline-transfer
+  cancel-in-progress: false
+jobs:
+  apps:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Build only the reviewed public-source apps
+        run: |
+          set -euo pipefail
+          python3 tools/owner-offline-transfer/build.py "$RUNNER_TEMP/stage"
+          mkdir -p "$RUNNER_TEMP/browser"
+          npm install --prefix "$RUNNER_TEMP/browser" --no-audit --no-fund playwright@1.56.1
+          cp tools/owner-offline-transfer/test.mjs "$RUNNER_TEMP/browser/test.mjs"
+          "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
+          node "$RUNNER_TEMP/browser/test.mjs" "$RUNNER_TEMP/stage" || true
+      - name: Encrypt owner-use output before any artifact upload
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/crypto"
+          "$RUNNER_TEMP/crypto/bin/pip" install --disable-pip-version-check cryptography
+          mkdir -p encrypted
+          "$RUNNER_TEMP/crypto/bin/python" - <<'PY'
+          import json, os, pathlib, shutil, tarfile, struct
+          from cryptography.hazmat.primitives import hashes, serialization
+          from cryptography.hazmat.primitives.asymmetric import padding
+          from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+          root=pathlib.Path(os.environ["RUNNER_TEMP"])/"stage"
+          report=json.loads((root/"report.json").read_text())
+          for app in report:
+              if app["status"]!="interaction-passed":
+                  shutil.rmtree(root/app["id"],ignore_errors=True)
+          archive=pathlib.Path(os.environ["RUNNER_TEMP"])/"apps.tar.gz"
+          with tarfile.open(archive,"w:gz",compresslevel=3) as t:
+              for p in sorted(root.iterdir()):
+                  t.add(p,arcname=p.name)
+          public=serialization.load_pem_public_key(pathlib.Path("tools/owner-offline-transfer/recipient.pem").read_bytes())
+          key=os.urandom(32); nonce=os.urandom(12)
+          wrapped=public.encrypt(key,padding.OAEP(mgf=padding.MGF1(algorithm=hashes.SHA256()),algorithm=hashes.SHA256(),label=None))
+          magic=b"JOSH-PACK-1"
+          ciphertext=AESGCM(key).encrypt(nonce,archive.read_bytes(),magic)
+          out=pathlib.Path(os.environ["RUNNER_TEMP"])/"apps.enc"
+          out.write_bytes(magic+struct.pack(">H",len(wrapped))+wrapped+nonce+ciphertext)
+          print("Encrypted owner-use transfer;",sum(x["status"]=="interaction-passed" for x in report),"interaction gates passed")
+          PY
+          split -d -a 2 -b 64M "$RUNNER_TEMP/apps.enc" encrypted/part-
+          (cd encrypted; sha256sum part-* > PARTS.sha256)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: owner-encrypted-metadata
+          path: encrypted/PARTS.sha256
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('encrypted/part-00') != ''
+        with:
+          name: owner-encrypted-apps-00
+          path: encrypted/part-00
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('encrypted/part-01') != ''
+        with:
+          name: owner-encrypted-apps-01
+          path: encrypted/part-01
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('encrypted/part-02') != ''
+        with:
+          name: owner-encrypted-apps-02
+          path: encrypted/part-02
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('encrypted/part-03') != ''
+        with:
+          name: owner-encrypted-apps-03
+          path: encrypted/part-03
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('encrypted/part-04') != ''
+        with:
+          name: owner-encrypted-apps-04
+          path: encrypted/part-04
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('encrypted/part-05') != ''
+        with:
+          name: owner-encrypted-apps-05
+          path: encrypted/part-05
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('encrypted/part-06') != ''
+        with:
+          name: owner-encrypted-apps-06
+          path: encrypted/part-06
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('encrypted/part-07') != ''
+        with:
+          name: owner-encrypted-apps-07
+          path: encrypted/part-07
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+  base:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Retrieve existing exact QEMU-verified T61 candidate
+        uses: actions/download-artifact@v4
+        with:
+          name: JoshOS-UNVERIFIED-Live-x86_64
+          run-id: 50605933606
+          github-token: ${{ github.token }}
+          path: base
+      - name: Check original boot verification record
+        uses: actions/download-artifact@v4
+        with:
+          name: JoshOS-VERIFIED-boot-evidence
+          run-id: 50605933606
+          github-token: ${{ github.token }}
+          path: evidence
+      - name: Validate and split existing public bytes for the restricted file-transfer tool
+        run: |
+          set -euo pipefail
+          mkdir -p parts
+          (cd base; sha256sum -c SHA256SUMS)
+          cmp base/SHA256SUMS evidence/SHA256SUMS
+          grep -Fx 'run=50605933606' evidence/VERIFIED.txt
+          grep -Fx 'candidate-artifact-id=17358335710' evidence/VERIFIED.txt
+          iso=$(find base -maxdepth 1 -name '*.iso' -type f)
+          test -f "$iso"
+          split -d -a 2 -b 64M "$iso" parts/part-
+          (cd parts; sha256sum part-* > PARTS.sha256)
+          cp base/SHA256SUMS evidence/VERIFIED.txt parts/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: owner-base-metadata
+          path: |
+            parts/PARTS.sha256
+            parts/SHA256SUMS
+            parts/VERIFIED.txt
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('parts/part-00') != ''
+        with:
+          name: owner-base-00
+          path: parts/part-00
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('parts/part-01') != ''
+        with:
+          name: owner-base-01
+          path: parts/part-01
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('parts/part-02') != ''
+        with:
+          name: owner-base-02
+          path: parts/part-02
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('parts/part-03') != ''
+        with:
+          name: owner-base-03
+          path: parts/part-03
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('parts/part-04') != ''
+        with:
+          name: owner-base-04
+          path: parts/part-04
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('parts/part-05') != ''
+        with:
+          name: owner-base-05
+          path: parts/part-05
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('parts/part-06') != ''
+        with:
+          name: owner-base-06
+          path: parts/part-06
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('parts/part-07') != ''
+        with:
+          name: owner-base-07
+          path: parts/part-07
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('parts/part-08') != ''
+        with:
+          name: owner-base-08
+          path: parts/part-08
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('parts/part-09') != ''
+        with:
+          name: owner-base-09
+          path: parts/part-09
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('parts/part-10') != ''
+        with:
+          name: owner-base-10
+          path: parts/part-10
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('parts/part-11') != ''
+        with:
+          name: owner-base-11
+          path: parts/part-11
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('parts/part-12') != ''
+        with:
+          name: owner-base-12
+          path: parts/part-12
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('parts/part-13') != ''
+        with:
+          name: owner-base-13
+          path: parts/part-13
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('parts/part-14') != ''
+        with:
+          name: owner-base-14
+          path: parts/part-14
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('parts/part-15') != ''
+        with:
+          name: owner-base-15
+          path: parts/part-15
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('parts/part-16') != ''
+        with:
+          name: owner-base-16
+          path: parts/part-16
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('parts/part-17') != ''
+        with:
+          name: owner-base-17
+          path: parts/part-17
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('parts/part-18') != ''
+        with:
+          name: owner-base-18
+          path: parts/part-18
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('parts/part-19') != ''
+        with:
+          name: owner-base-19
+          path: parts/part-19
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('parts/part-20') != ''
+        with:
+          name: owner-base-20
+          path: parts/part-20
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('parts/part-21') != ''
+        with:
+          name: owner-base-21
+          path: parts/part-21
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('parts/part-22') != ''
+        with:
+          name: owner-base-22
+          path: parts/part-22
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('parts/part-23') != ''
+        with:
+          name: owner-base-23
+          path: parts/part-23
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('parts/part-24') != ''
+        with:
+          name: owner-base-24
+          path: parts/part-24
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('parts/part-25') != ''
+        with:
+          name: owner-base-25
+          path: parts/part-25
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('parts/part-26') != ''
+        with:
+          name: owner-base-26
+          path: parts/part-26
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('parts/part-27') != ''
+        with:
+          name: owner-base-27
+          path: parts/part-27
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('parts/part-28') != ''
+        with:
+          name: owner-base-28
+          path: parts/part-28
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('parts/part-29') != ''
+        with:
+          name: owner-base-29
+          path: parts/part-29
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('parts/part-30') != ''
+        with:
+          name: owner-base-30
+          path: parts/part-30
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('parts/part-31') != ''
+        with:
+          name: owner-base-31
+          path: parts/part-31
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('parts/part-32') != ''
+        with:
+          name: owner-base-32
+          path: parts/part-32
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('parts/part-33') != ''
+        with:
+          name: owner-base-33
+          path: parts/part-33
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+  toolkit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Prepare Debian-compatible userspace ISO and VM tools without mounts
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          docker run --rm -i -v "$PWD/out:/out" debian:trixie bash -s <<'SH'
+          set -euo pipefail
+          apt-get update -qq
+          apt-get install -y --no-install-recommends xorriso squashfs-tools qemu-system-x86 qemu-utils ovmf seabios e2fsprogs p7zip-full
+          mkdir -p /tmp/tools
+          for prog in xorriso unsquashfs mksquashfs qemu-system-x86_64 qemu-img mkfs.ext4 7z; do
+            path=$(command -v "$prog")
+            cp -L --parents "$path" /tmp/tools
+            (ldd "$path" || true) | awk '$2=="=>" && $3 ~ /^\//{print $3} $1 ~ /^\//{print $1}' | while read -r dep; do
+              cp -L --parents "$dep" /tmp/tools
+            done
+          done
+          for dir in /usr/share/qemu /usr/share/seabios /usr/share/OVMF; do
+            mkdir -p "/tmp/tools$dir"
+            cp -aL "$dir/." "/tmp/tools$dir/"
+          done
+          tar -C /tmp/tools -czf /out/iso-tools.tar.gz .
+          SH
+          split -d -a 2 -b 64M out/iso-tools.tar.gz out/part-
+          (cd out; sha256sum part-* > PARTS.sha256)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: owner-tools-metadata
+          path: out/PARTS.sha256
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/part-00') != ''
+        with:
+          name: owner-tools-00
+          path: out/part-00
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/part-01') != ''
+        with:
+          name: owner-tools-01
+          path: out/part-01
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/part-02') != ''
+        with:
+          name: owner-tools-02
+          path: out/part-02
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('out/part-03') != ''
+        with:
+          name: owner-tools-03
+          path: out/part-03
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
