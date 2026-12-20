@@ -95,6 +95,7 @@ storage-smoke: limine-binary/limine kernel/.deps-obtained limine.conf
 	$(MAKE) IMAGE=$(STORAGE_TEST_IMAGE) EXTRA_CPPFLAGS=-DJOSHOS_STORAGE_TEST $(STORAGE_TEST_IMAGE).iso
 	rm -f storage-boot.log
 	-timeout 15s qemu-system-x86_64 -M q35 -smp 2 -m 256M -cdrom $(STORAGE_TEST_IMAGE).iso \
+		-boot order=d \
 		-nic user,model=e1000 \
 		-device ich9-ahci,id=storage_ahci \
 		-drive file=$(STORAGE_TEST_DISK),if=none,id=storage_disk,format=raw \
