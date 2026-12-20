@@ -198,6 +198,7 @@ ring3-smoke: limine-binary/limine kernel/.deps-obtained limine.conf
 	grep -q JOSHOS_RING3_ENTER ring3-boot.log
 	grep -q JOSHOS_RING3_SYSCALL_OK ring3-boot.log
 	grep -q JOSHOS_USERSPACE_HELLO ring3-boot.log
+	grep -q JOSHOS_USER_COPY_NEGATIVE_OK ring3-boot.log
 	grep -q 'JOSHOS_USERSPACE_EXIT_STATUS=0x0000000000000000' ring3-boot.log
 	grep -q JOSHOS_USERSPACE_EXIT_OK ring3-boot.log
 	@echo "Josh OS Ring 3 syscall smoke test passed."
