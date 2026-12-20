@@ -40,3 +40,14 @@ Public registry categories include games, infrastructure, work, learning, archiv
 - [ ] PORT-07 Continuous reuse gate: use registry SHA and per-repo evidence fingerprints, incremental diffs, bounded workers and one claim per task. Report inspected/total, source verified, runnable verified, blocked, reused vs new code; no fabricated counts or inflation of native completion.
  
 The audit can run alongside P0 and native engineering. Do not block independent fixes on reading 262 repositories line by line. An exhaustive source review remains incomplete; this is an evidence-backed first pass and actionable update, not proof of portfolio-wide compatibility.
+
+## Additional app-level review (2026-12-20)
+These README-level findings widen the first-pass product coverage; they do not certify runtime or redistribution rights.
+- [JoshCards](https://github.com/Parris-Tech-Services/JoshCards): IndexedDB, tags, camera/OCR opt-in, optional sync and portable deck exports. Evaluate reusable local collection and import/export patterns for SIG-07; no private collection or third-party art bundled.
+- [JoshTapApp](https://github.com/joshualparris/JoshTapApp): Android NFC/audio architecture and backup; device tests remain open. Reference for HW-09 and SIG-06 optional tangible media controls; Android code is not a Linux driver.
+- [Waypoint](https://github.com/Parris-Tech-Services/Waypoint): local guided workflow, revisitable decision cards and JSON/Markdown export. Reference calm, reversible first-run and Explain interactions (UX-02, SIG-01/03); avoid collecting private decisions.
+- [ParrisPiano](https://github.com/Parris-Tech-Services/ParrisPiano): mainly Windows utility/driver inventory, not verified native music app. Evaluate standard Linux MIDI support for HW-09 and optional creative Space; no redistribution of commercial binaries.
+- [HealthLens](https://github.com/joshualparris/HealthLens): public README explicitly distinguishes private personal measurements from public education. UX-06/08 and SIG-07 require isolated opt-in access, explicit export, no bundling health data or cross-app access.
+- [JoshChess](https://github.com/Parris-Tech-Services/JoshChess) and [AnchorFlow](https://github.com/Parris-Tech-Services/AnchorFlow): README identifies placeholders, not reusable implementations. Resolve canonical alternatives before catalogue eligibility; no new code in placeholders.
+- WorkPlanner documentation describes local calendar/backup patterns; project-specific work details excluded from OS. Reference only generic ICS and reversible state concepts; no employer data reuse.
+- ClearCore and josh-monitor README fetch returned 404; file/repository state unresolved, not evidence of empty repositories. PORT-02 should inspect trees and canonical aliases before deciding.
