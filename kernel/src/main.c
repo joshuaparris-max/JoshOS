@@ -29,6 +29,7 @@
 #include "shell.h"
 #include "smp.h"
 #include "storage_runtime.h"
+#include "native_session.h"
 
 static boot_context_t boot_context;
 static cpu_features_t cpu_features;
@@ -443,6 +444,13 @@ static __attribute__((noreturn)) void kernel_after_paging(void) {
 #endif
 
     serial_write("JOSHOS_BOOT_OK\n");
+
+#ifdef JOSHOS_NATIVE_SESSION
+    if (!native_session_run()) {
+        serial_write("JOSHOS_ERROR_NATIVE_SESSION\n");
+        halt_forever();
+    }
+#endif
 
 #if defined(JOSHOS_POWER_TEST_POWEROFF)
     power_off();
