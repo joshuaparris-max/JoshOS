@@ -1,0 +1,19 @@
+{
+  "blockdevices": [
+    {
+      "name": "vda",
+      "path": "/dev/vda",
+      "type": "disk",
+      "size": 22548578304,
+      "start": null,
+      "rm": false,
+      "ro": false,
+      "hotplug": false,
+      "tran": "virtio",
+      "pttype": null,
+      "fstype": null,
+      "mountpoints": [],
+      "children": []
+    }
+  ]
+}
