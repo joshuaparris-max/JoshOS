@@ -10,7 +10,7 @@ The long-term aim is a coherent system that combines the openness of Linux, the 
 
 Josh OS currently spans three related repositories with different jobs:
 
-- **[joshuaparris-max/AshFallen](https://github.com/joshuaparris-max/AshFallen)** — the **canonical Josh OS integration repository**. It contains both the Linux-backed product track and the independent x86-64 Josh kernel track.
+- **[joshuaparris-max/JoshOS](https://github.com/joshuaparris-max/JoshOS)** — the **canonical Josh OS integration repository**. It contains both the Linux-backed product track and the independent x86-64 Josh kernel track.
 - **[Parris-Tech-Services/JoshOS-Stage0](https://github.com/Parris-Tech-Services/JoshOS-Stage0)** — a **Stage 0 product-track extraction/prototype** focused on the browser shell and ArchISO live image. It is useful for iterating on the desktop experience, but it is not the canonical native-kernel repository.
 - **[Parris-Tech-Services/JoshBIOS](https://github.com/Parris-Tech-Services/JoshBIOS)** — the **JoshBIOS / firmware / bootloader research stack**. Its `boot/`, `firmware/` and small `kernel/` payload are exploring the power-on-to-kernel handoff independently of the main Josh OS kernel.
 
@@ -36,7 +36,6 @@ It now includes:
 - a shared design-token system;
 - an ArchISO pipeline that boots the Josh desktop full-screen in Chromium kiosk mode;
 - a Stage 0 internet platform using NetworkManager for DHCP/Wi-Fi/IPv4/IPv6, systemd-resolved for DNS, systemd-timesyncd for clock sync, system CA certificates for TLS, plus `josh-wifi` and `josh-network-check` diagnostics.
-- an opt-in Developer Mode (`josh-dev`) that installs Codex CLI, Claude Code and Antigravity CLI on demand, isolates AI changes in Git worktrees, verifies them, and can build a candidate next product ISO without replacing the running system.
 
 GitHub Actions builds this as the **JoshOS-Stage0-Live-x86_64** artifact.
 
@@ -147,6 +146,8 @@ The Stage 0 product ISO is intentionally a compatibility vehicle: ArchISO + Ligh
 
 ## Documentation
 
+- **[Integration ground truth / shared project status](docs/PROJECT_STATUS.md)** — authoritative repo/CI/branch status, ownership, corrections and merge order for all agents.
+
 - [Full-stack programming plan](docs/FULL_STACK_PROGRAMMING_PLAN.md) — 37 phases from power-button policy through firmware, kernel, userspace, desktop and applications.
 - [Difficulty, scope and feasibility](docs/DIFFICULTY_SCOPE_AND_FEASIBILITY.md) — tractable vs brutal vs blocked work, missing architectural programmes, and realistic completion definitions.
 - [Roadmap](ROADMAP.md)
@@ -161,6 +162,6 @@ The Stage 0 product ISO is intentionally a compatibility vehicle: ArchISO + Ligh
 - [Product-track architecture](docs/product/ARCHITECTURE.md)
 - [Product-track roadmap](docs/product/ROADMAP.md)
 - [Design principles](docs/DESIGN_PRINCIPLES.md)
-- [VirtualBox product ISO test](docs/VIRTUALBOX.md)
 - [Developer Mode](docs/developer-mode.md)
+- [VirtualBox product ISO test](docs/VIRTUALBOX.md)
 - [Architecture decisions](docs/decisions/)

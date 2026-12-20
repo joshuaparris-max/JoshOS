@@ -1,0 +1,16 @@
+<labwc_config>
+  <keyboard>
+    <default/>
+    <keybind key="W-Return"><action name="Execute" command="foot"/></keybind>
+    <keybind key="C-A-t"><action name="Execute" command="foot"/></keybind>
+    <keybind key="W-space"><action name="Execute" command="fuzzel"/></keybind>
+    <keybind key="W-e"><action name="Execute" command="thunar"/></keybind>
+    <keybind key="W-b"><action name="Execute" command="firefox"/></keybind>
+    <keybind key="W-t"><action name="Execute" command="josh-theme toggle"/></keybind>
+    <keybind key="W-n"><action name="Execute" command="nm-connection-editor"/></keybind>
+    <keybind key="W-s"><action name="Execute" command="pavucontrol"/></keybind>
+    <keybind key="A-Tab"><action name="NextWindow"/></keybind>
+    <keybind key="W-Left"><action name="SnapToEdge" direction="left"/></keybind>
+    <keybind key="W-Right"><action name="SnapToEdge" direction="right"/></keybind>
+  </keyboard>
+</labwc_config>

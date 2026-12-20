@@ -1,0 +1,50 @@
+#!/bin/bash
+set -euo pipefail
+stage=starting
+trap 'status=$?; if (( status != 0 )); then echo "JOSHOS_FAIL stage=$stage status=$status"; fi' EXIT
+trap 'exit 143' TERM
+trap 'exit 130' INT
+echo JOSHOS_SESSION_STARTED
+stage=wayland-output
+echo "JOSHOS_STAGE $stage"
+timeout 45s wayland-info > "$XDG_RUNTIME_DIR/wayland-info"
+grep -q wl_output "$XDG_RUNTIME_DIR/wayland-info"
+stage=dock-audio
+echo "JOSHOS_STAGE $stage"
+deadline=$((SECONDS + 90))
+while (( SECONDS < deadline )); do
+  if pgrep -xu "$UID" waybar >/dev/null && timeout 5s pactl info >/dev/null && pgrep -xu "$UID" wireplumber >/dev/null; then break; fi
+  sleep 1
+done
+pgrep -xu "$UID" waybar
+timeout 5s pactl info
+pgrep -xu "$UID" wireplumber
+stage=terminal-capture
+echo "JOSHOS_STAGE $stage"
+rm -f "$XDG_RUNTIME_DIR/terminal-ready"
+foot sh -c 'printf "Josh OS terminal"; touch "$XDG_RUNTIME_DIR/terminal-ready"; sleep 8' &
+for _ in {1..60}; do [[ -f "$XDG_RUNTIME_DIR/terminal-ready" ]] && break; sleep 1; done
+test -f "$XDG_RUNTIME_DIR/terminal-ready"
+timeout 20s grim "$XDG_RUNTIME_DIR/desktop.png"
+test -s "$XDG_RUNTIME_DIR/desktop.png"
+echo JOSHOS_WAYLAND_TERMINAL_READY
+stage=persistence
+echo "JOSHOS_STAGE $stage"
+test -f /run/josh-os-persistence-active
+findmnt -M /home/josh
+stage=https
+echo "JOSHOS_STAGE $stage"
+deadline=$((SECONDS + 120))
+network_ready=0
+while (( SECONDS < deadline )); do
+  if ip route show default | grep -q default && timeout 5s getent ahostsv4 example.org && curl -fsS --max-time 10 https://example.org/ -o /dev/null; then
+    echo JOSHOS_HTTPS_READY
+    network_ready=1
+    break
+  fi
+  sleep 2
+done
+test "$network_ready" -eq 1
+stage=firefox
+echo "JOSHOS_STAGE $stage"
+timeout 210s python /usr/local/lib/josh-os/firefox-test

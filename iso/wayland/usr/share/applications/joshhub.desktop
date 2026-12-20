@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=JoshHub
+Comment=Open JoshHub in Firefox; sign-in may be required
+Exec=/usr/bin/firefox https://joshhub-gold.vercel.app/
+Icon=web-browser
+Terminal=false
+Categories=Network;

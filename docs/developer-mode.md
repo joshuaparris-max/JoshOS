@@ -17,7 +17,7 @@ access rewriting the system that is currently running.
 6. run the agent inside that worktree;
 7. run repository checks after the agent exits;
 8. explicitly publish a verified branch; and
-9. for the AshFallen or Stage0 product repo, build a verified worktree into a
+9. for the JoshOS or Stage0 product repo, build a verified worktree into a
    candidate ISO without replacing the running image.
 
 The product image includes the small runtime pieces needed to enter Developer
@@ -29,7 +29,7 @@ not bloated just to carry development tools.
 
 Developer Mode uses these repositories and does not merge their roles:
 
-- `ashfallen` — `joshuaparris-max/AshFallen`: canonical Josh OS product and
+- `ashfallen` (legacy key) — `joshuaparris-max/JoshOS`: canonical Josh OS product and
   native x86-64 kernel.
 - `joshbios` — `Parris-Tech-Services/JoshBIOS`: firmware, BIOS and
   JoshBootloader.
@@ -40,11 +40,9 @@ The repository manifest is `/etc/josh-os/developer-repos.conf` in the image.
 
 ## First use
 
-Open a real terminal with **Ctrl+Alt+T** or **Super+Enter**. The terminal drawn
-inside the browser shell is only a UI prototype and cannot execute Linux
-commands.
+Open a real Wayland terminal with **Ctrl+Alt+T** or **Super+Enter**.
 
-On an installed/persistent system:
+On an installed/persistent system with authorised administrative access for the explicit toolchain installation:
 
 ```sh
 josh-dev enable
@@ -74,7 +72,7 @@ For example:
 
 ```sh
 josh-dev improve ashfallen --agent codex -- \
-  "Improve Chromium crash recovery and add a regression test"
+  "Improve Firefox crash recovery and add a regression test"
 ```
 
 The command fetches the base clone, creates a separate worktree/branch, runs the
@@ -126,7 +124,7 @@ plumbing, but it still needs an installed-system update format, A/B or
 previous-known-good boot targets, boot-attempt tracking, promotion and rollback
 before Josh OS should install an AI-produced candidate automatically.
 
-Likewise, the native AshFallen kernel cannot yet host Codex/Claude/Antigravity
+Likewise, the native JoshOS kernel cannot yet host Codex/Claude/Antigravity
 itself; it still lacks the mature userspace, networking/TLS and runtime stack
 those tools depend on. The Linux product track is the development host for that
 native stack for now.

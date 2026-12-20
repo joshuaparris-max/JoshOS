@@ -4,7 +4,7 @@ Work on real implementation, not apparent progress.
 
 - Inspect source before changing it. Do not treat READMEs, roadmaps, checkboxes,
   scaffolding, commit messages, or earlier AI summaries as proof that behaviour works.
-- Repository ownership is strict: JoshBIOS owns firmware/BIOS/bootloader; AshFallen
+- Repository ownership is strict: JoshBIOS owns firmware/BIOS/bootloader; JoshOS
   owns the native kernel and canonical OS/product; JoshOS-Stage0 is only the rapid
   Linux/browser prototype.
 - Do not grow the JoshBIOS test payload into a competing OS.
@@ -12,7 +12,7 @@ Work on real implementation, not apparent progress.
 - Keep main/builds green. Do not disable meaningful checks just to make CI pass.
 - Distinguish Builds, Tested, Integrated and Verified. Compilation alone is not a
   successful boot or hardware test.
-- Keep Limine working as the reference AshFallen boot path while JoshBootloader is
+- Keep Limine working as the reference JoshOS boot path while JoshBootloader is
   developed.
 - Never flash physical firmware or modify physical disks as part of an autonomous
   task. Hardware/firmware work must remain explicitly user-controlled.

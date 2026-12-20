@@ -1,0 +1,103 @@
+#!/usr/bin/python
+"""Verify real Firefox rendering and persistent localStorage in an isolated VM profile."""
+import http.server
+import os
+from pathlib import Path
+import subprocess
+import threading
+import time
+
+PAGE = b'''<!doctype html><title>Josh OS Firefox test</title>
+<h1>Josh OS</h1><canvas></canvas><script>
+const canvas = document.querySelector('canvas').getContext('2d');
+canvas.fillRect(0,0,30,30);
+const value=localStorage.getItem('boot')==='one'?'restored':'fresh';
+localStorage.setItem('boot','one');
+requestAnimationFrame(()=>requestAnimationFrame(()=>{
+  if(canvas.getImageData(2,2,1,1).data[3]===255)fetch('/result/'+value)
+}));
+</script>'''
+
+
+class ProbeServer(http.server.ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+    def __init__(self, address):
+        super().__init__(address, Handler)
+        self.result = None
+        self.ready = threading.Event()
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def setup(self):
+        super().setup()
+        # Firefox can preconnect and leave an idle socket open. Never let one
+        # connection block the page request or the overall probe deadline.
+        self.connection.settimeout(5)
+
+    def do_GET(self):
+        if self.path == '/':
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/html')
+            self.send_header('Content-Length', str(len(PAGE)))
+            self.send_header('Cache-Control', 'no-store')
+            self.end_headers()
+            self.wfile.write(PAGE)
+        elif self.path in ['/result/fresh', '/result/restored']:
+            self.send_response(204)
+            self.end_headers()
+            self.server.result = self.path.split('/')[-1]
+            self.server.ready.set()
+        else:
+            self.send_error(404)
+
+
+def main():
+    profile = Path.home() / '.local/share/josh-smoke'
+    profile.mkdir(mode=0o700, parents=True, exist_ok=True)
+    flag = profile / 'boot-evidence'
+    expected = 'restored' if flag.exists() else 'fresh'
+    # Only the disposable acceptance profile: no sandbox, TLS or browser
+    # security preferences are changed. Avoid first-run UI stealing focus.
+    (profile / 'user.js').write_text(
+        'user_pref("browser.aboutwelcome.enabled", false);\n'
+        'user_pref("browser.shell.checkDefaultBrowser", false);\n'
+        'user_pref("browser.startup.homepage_override.mstone", "ignore");\n'
+        'user_pref("browser.startup.firstrunSkipsHomepage", true);\n'
+    )
+    with ProbeServer(('127.0.0.1', 17392)) as server:
+        thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval': 0.2}, daemon=True)
+        thread.start()
+        browser = None
+        try:
+            print(f'Firefox probe: launch expected={expected}', flush=True)
+            browser = subprocess.Popen(['firefox', '--no-remote', '--profile', str(profile),
+                                        '--new-window', 'http://127.0.0.1:17392/'])
+            deadline = time.monotonic() + 120
+            while not server.ready.wait(0.5):
+                if browser.poll() is not None:
+                    raise RuntimeError(f'Firefox exited before rendering: {browser.returncode}')
+                if time.monotonic() >= deadline:
+                    raise RuntimeError(f'Firefox rendering timed out; expected={expected}')
+            if server.result != expected:
+                raise RuntimeError(f'Firefox expected {expected}, got {server.result}')
+            print(f'Firefox canvas and localStorage: {server.result}', flush=True)
+            # Give Firefox time to persist the state, then terminate and sync
+            # before the host boots the same disk using UEFI.
+            time.sleep(8)
+            browser.terminate()
+            browser.wait(timeout=35)
+            flag.write_text('one\n')
+            os.sync()
+            print('JOSHOS_FIREFOX_' + expected.upper(), flush=True)
+        finally:
+            if browser is not None and browser.poll() is None:
+                browser.kill()
+                browser.wait(timeout=5)
+            server.shutdown()
+            thread.join(timeout=2)
+
+
+if __name__ == '__main__':
+    main()

@@ -335,32 +335,34 @@ verify_path() {
   [[ -d "$path/.git" || -f "$path/.git" ]] || die "not a Git worktree: $path"
 
   info "Checking whitespace/errors in Git diff..."
-  git -C "$path" diff --check
+  git -C "$path" diff --check || return 1
 
   case "$key" in
     stage0)
       info "Verifying Stage0 shell generators..."
-      (cd "$path" && node scripts/build-tokens.mjs && node scripts/build-shell.mjs)
-      bash -n "$path/scripts/build-iso.sh"
+      (cd "$path" && node scripts/build-tokens.mjs && node scripts/build-shell.mjs) || return 1
+      bash -n "$path/scripts/build-iso.sh" || return 1
       if [[ -d /usr/share/archiso/configs/releng ]]; then
         info "Preparing ArchISO profile (structure check)..."
-        (cd "$path" && ./scripts/build-iso.sh --prepare-only)
+        (cd "$path" && ./scripts/build-iso.sh --prepare-only) || return 1
       else
         info "NOTE: archiso releng profile unavailable; ISO profile preparation skipped."
       fi
       ;;
     ashfallen)
-      info "Verifying AshFallen product assets..."
-      (cd "$path" && node scripts/build-tokens.mjs && node scripts/build-shell.mjs)
-      bash -n "$path/scripts/build-iso.sh"
-      [[ -x "$path/scripts/test-josh-audio.sh" ]] && (cd "$path" && ./scripts/test-josh-audio.sh)
+      info "Verifying JoshOS product assets..."
+      (cd "$path" && node scripts/build-tokens.mjs && node scripts/build-shell.mjs) || return 1
+      bash -n "$path/scripts/build-iso.sh" || return 1
+      if [[ -x "$path/scripts/test-josh-audio.sh" ]]; then
+        (cd "$path" && ./scripts/test-josh-audio.sh) || return 1
+      fi
       if [[ -f "$path/GNUmakefile" ]]; then
-        info "Running AshFallen native-kernel host tests..."
-        (cd "$path" && make -f GNUmakefile host-tests)
+        info "Running JoshOS native-kernel host tests..."
+        (cd "$path" && make -f GNUmakefile host-tests) || return 1
       fi
       if [[ -d /usr/share/archiso/configs/releng ]]; then
         info "Preparing canonical product ArchISO profile (structure check)..."
-        (cd "$path" && ./scripts/build-iso.sh --prepare-only)
+        (cd "$path" && ./scripts/build-iso.sh --prepare-only) || return 1
       else
         info "NOTE: archiso releng profile unavailable; product ISO profile preparation skipped."
       fi
@@ -369,13 +371,13 @@ verify_path() {
       # Prefer repository-owned verification entry points rather than freezing a
       # second build system in Developer Mode.
       if [[ -x "$path/scripts/test.sh" ]]; then
-        (cd "$path" && ./scripts/test.sh)
+        (cd "$path" && ./scripts/test.sh) || return 1
       elif [[ -x "$path/test.sh" ]]; then
-        (cd "$path" && ./test.sh)
+        (cd "$path" && ./test.sh) || return 1
       elif [[ -f "$path/Cargo.toml" ]]; then
-        (cd "$path" && cargo test --workspace)
+        (cd "$path" && cargo test --workspace) || return 1
       elif [[ -f "$path/Makefile" ]] && grep -Eq '^test:' "$path/Makefile"; then
-        (cd "$path" && make test)
+        (cd "$path" && make test) || return 1
       else
         info "NOTE: no recognised repository-owned test entry point found; only git diff --check ran."
       fi

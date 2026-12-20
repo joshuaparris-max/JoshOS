@@ -85,6 +85,12 @@ grep -q 'changed by fixture agent' "$TMP/workspace"/worktrees/stage0/*/value.txt
 list_output="$(bash "$JOSH_DEV" list)"
 grep -q 'verified' <<< "$list_output"
 
+printf 'process.exit(1);\n' > "$TMP/workspace/repos/stage0/scripts/build-tokens.mjs"
+if bash "$JOSH_DEV" verify stage0 >/dev/null 2>&1; then
+  echo "verification must fail when a required check fails" >&2
+  exit 1
+fi
+
 bash "$JOSH_DEV" disable >/dev/null
 if bash "$JOSH_DEV" sync stage0 >/dev/null 2>&1; then
   echo 'sync should fail when Developer Mode is disabled' >&2

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=JoshRS Web Launcher
+Comment=Open the public JoshRS launcher and Woodlands demo
+Exec=/usr/bin/firefox https://joshrs.vercel.app/
+Icon=applications-games
+Terminal=false
+Categories=Network;
