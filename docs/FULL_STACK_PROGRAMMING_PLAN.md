@@ -269,7 +269,7 @@ The ambition is to push the Josh-owned boundary downward over time without compr
 
 ### Devices, installation and security
 
-- [ ] **Phase 18 — Networking:** NIC → Ethernet → ARP → IPv4 → DHCP → DNS → TCP. Protocol codecs, loopback, e1000 bring-up, ARP cache/routing state, live ICMP and a DHCP client exist; DNS and TCP end-to-end tests remain. The QEMU e1000 path, including a live DHCP lease, is verified by [network smoke CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50605465612). **Detailed tasks:** [Kernel K14](KERNEL_ROADMAP.md).
+- [ ] **Phase 18 — Networking:** NIC → Ethernet → ARP → IPv4 → DHCP → DNS → TCP. Protocol codecs, loopback, e1000 bring-up, ARP cache/routing state, live ICMP and a DHCP client exist; DNS and TCP end-to-end tests remain. The QEMU e1000 path, including a live DHCP lease, is verified by [network smoke CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50605875223). **Detailed tasks:** [Kernel K14](KERNEL_ROADMAP.md).
   - **Subtasks: 15/21 checked.** Source: [Kernel roadmap](KERNEL_ROADMAP.md) K14.
   - [x] **P18.01** — network device abstraction.
   - [x] **P18.02** — loopback device + live kernel self-test.

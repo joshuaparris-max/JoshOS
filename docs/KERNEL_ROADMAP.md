@@ -341,7 +341,7 @@ Verified native-network runs include:
 - `35396982548` — live kernel loopback self-test green;
 - `35397002256` — normal boot smoke explicitly requires `JOSHOS_NET_LOOPBACK_OK`;
 - `50599182575` — host network tests and live QEMU e1000 ARP/ICMP smoke green (`JOSHOS_NET_ARP_OK`, `JOSHOS_NET_ICMP_OK`); [workflow run](https://github.com/joshuaparris-max/JoshOS/actions/runs/50599182575).
-- `50605465612` — host DHCP tests and live QEMU e1000 DHCP lease smoke green (`JOSHOS_NET_DHCP_OK`, `JOSHOS_NET_LEASE=10.0.2.15`, `JOSHOS_NET_GATEWAY=10.0.2.2`); [workflow run](https://github.com/joshuaparris-max/JoshOS/actions/runs/50605465612).
+- `50605875223` — host DHCP tests and live QEMU e1000 DHCP lease smoke green (`JOSHOS_NET_DHCP_OK`, `JOSHOS_NET_LEASE=10.0.2.15`, `JOSHOS_NET_GATEWAY=10.0.2.2`); [workflow run](https://github.com/joshuaparris-max/JoshOS/actions/runs/50605875223).
 
 Networking must include packet validation and hostile-input testing from the start.
 
