@@ -1,0 +1,29 @@
+# Agent execution contract — JoshOS
+2026-12-20. Applies to external authorised engineering workers, not the restricted in-OS Developer Mode agent (its own sandbox rules remain binding).
+
+## Goal and sources
+Ship a reliable, beautiful, understandable, playful OS while advancing the independent full stack. Read only relevant sections of:
+- [Full-stack checklist](../FULL_STACK_PROGRAMMING_PLAN.md): native/system progress and evidence.
+- [Distinctive OS backlog](DISTINCTIVE_OS_BACKLOG.md): product, physical-hardware release gates and signature UX.
+- [Stage0 experiments](https://github.com/Parris-Tech-Services/JoshOS-Stage0/blob/main/docs/DISTINCTIVE_DESKTOP_EXPERIMENTS.md): prototype queue, not duplicate canonical implementation.
+
+New work supplements existing work; do not abandon or reset phases. JoshBIOS owns firmware/bootloader; JoshOS owns canonical native/product; Stage0 owns prototypes. Keep current open PRs and completed work.
+
+## Parallel work queues
+Coordinator claims exact IDs in existing JoshMemory/ForgeGrid task register if accessible, with owner, dependencies, branch and evidence; otherwise use visible GitHub issue/PR claims. Never claim unavailable tools or spawn fictitious workers. One owner per change surface; coordinate shared files. Allocate actual available workers:
+- Native: next unblocked full-stack IDs, preserve current phase progress.
+- Hardware/recovery: HW-01–04 first (T61 graphics, safe rendering, secure local recovery, USB evidence); physical-device access only authorised, read-only by default.
+- Product: HW-05–11, UX-01–08 by dependency; preserve existing installer/browser PRs.
+- Design: prototype independent signature features in Stage0, Explain/recovery then Spaces then Workshop; upstream only proven contracts.
+- Verification/release: independent AgentWitness where available; check integration, CI, artifacts, checklist and hardware evidence. No unverified completion.
+
+## Throughput rules
+1. Resume current state: inspect main SHA, open PRs, latest relevant CI and claims before changing anything. Reconcile completed work once, then select smallest unblocked cohesive batch. Do not scan unrelated repos or re-read the entire roadmap each iteration.
+2. Use cheap targeted reads (git diff, rg, compact repo map, exact task IDs, current failing log excerpt); expand context only when needed. Cache tool/build outputs by SHA and dependencies; never include secrets in prompts/logs.
+3. Use parallelism for independent work, not duplicate implementations. Reuse mature code and tests; fast unit checks first, then targeted smoke, then full integration/ISO build once per compatible batch. Do not skip required gates, rerun stale jobs or weaken tests.
+4. Prefer durable patches over reports. Test, commit, merge when authorised and checks pass, verify final main/artifact; then claim next task. Follow branch protection, sandbox, permissions and physical safety constraints; no physical disk writes, firmware flashing or credential changes without explicit authorisation. Never bypass restrictions to increase speed.
+5. Compact handoff per batch: ID | SHA/PR | result/evidence | next/blocker. No repeated roadmap, prose or speculative status. Distinguish build/test/integration/physical verification. Report token usage and verified tasks/hour if actually observable, otherwise say unavailable; no fabricated efficiency.
+6. If blocked on physical hardware, permissions, quota or CI, record precise blocker and continue independent tasks. Do not poll in a tight loop or restart finished work. Stop only when work is exhausted, genuine execution limit reached or user requests stop. No promises of background execution where runtime cannot do it.
+
+## Acceptance
+P0 hardware/recovery gates precede product release claims, not independent native work. T61 graphics root cause is unknown; direct USB success is not proof of hub software defect. Keep physical test evidence separate from VM results. Do not add product backlog items to the 465 native phase-subtask denominator or mark prototypes as shipped. The objective is maximum verified useful progress per token and wall-clock time, not maximum token output or checkbox count.
