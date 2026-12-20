@@ -1,0 +1,131 @@
+name: JoshOS owner offline expansion 2
+on:
+  push:
+    branches: ['owner/offline-app-transfer']
+    paths: ['.github/workflows/owner-offline-expansion-2.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: owner-offline-expansion-2
+  cancel-in-progress: false
+jobs:
+  apps:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Build only the reviewed public-source apps
+        run: |
+          set -euo pipefail
+          python3 tools/owner-offline-transfer/build-batch2.py "$RUNNER_TEMP/stage"
+          mkdir -p "$RUNNER_TEMP/browser"
+          npm install --prefix "$RUNNER_TEMP/browser" --no-audit --no-fund playwright@1.56.1
+          cp tools/owner-offline-transfer/test-batch2.mjs "$RUNNER_TEMP/browser/test.mjs"
+          "$RUNNER_TEMP/browser/node_modules/.bin/playwright" install --with-deps chromium
+          node "$RUNNER_TEMP/browser/test.mjs" "$RUNNER_TEMP/stage" || true
+      - name: Encrypt owner-use output before any artifact upload
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/crypto"
+          "$RUNNER_TEMP/crypto/bin/pip" install --disable-pip-version-check cryptography
+          mkdir -p encrypted
+          "$RUNNER_TEMP/crypto/bin/python" - <<'PY'
+          import json, os, pathlib, shutil, tarfile, struct
+          from cryptography.hazmat.primitives import hashes, serialization
+          from cryptography.hazmat.primitives.asymmetric import padding
+          from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+          root=pathlib.Path(os.environ["RUNNER_TEMP"])/"stage"
+          report=json.loads((root/"report.json").read_text())
+          for app in report:
+              if app["status"]!="interaction-passed":
+                  shutil.rmtree(root/app["id"],ignore_errors=True)
+          archive=pathlib.Path(os.environ["RUNNER_TEMP"])/"apps.tar.gz"
+          with tarfile.open(archive,"w:gz",compresslevel=3) as t:
+              for p in sorted(root.iterdir()):
+                  t.add(p,arcname=p.name)
+          public=serialization.load_pem_public_key(pathlib.Path("tools/owner-offline-transfer/recipient.pem").read_bytes())
+          key=os.urandom(32); nonce=os.urandom(12)
+          wrapped=public.encrypt(key,padding.OAEP(mgf=padding.MGF1(algorithm=hashes.SHA256()),algorithm=hashes.SHA256(),label=None))
+          magic=b"JOSH-PACK-1"
+          ciphertext=AESGCM(key).encrypt(nonce,archive.read_bytes(),magic)
+          out=pathlib.Path(os.environ["RUNNER_TEMP"])/"apps.enc"
+          out.write_bytes(magic+struct.pack(">H",len(wrapped))+wrapped+nonce+ciphertext)
+          print("Encrypted owner-use transfer;",sum(x["status"]=="interaction-passed" for x in report),"interaction gates passed")
+          PY
+          split -d -a 2 -b 64M "$RUNNER_TEMP/apps.enc" encrypted/part-
+          (cd encrypted; sha256sum part-* > PARTS.sha256)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: owner-batch2-encrypted-metadata
+          path: encrypted/PARTS.sha256
+          retention-days: 1
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('encrypted/part-00') != ''
+        with:
+          name: owner-batch2-encrypted-apps-00
+          path: encrypted/part-00
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('encrypted/part-01') != ''
+        with:
+          name: owner-batch2-encrypted-apps-01
+          path: encrypted/part-01
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('encrypted/part-02') != ''
+        with:
+          name: owner-batch2-encrypted-apps-02
+          path: encrypted/part-02
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('encrypted/part-03') != ''
+        with:
+          name: owner-batch2-encrypted-apps-03
+          path: encrypted/part-03
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('encrypted/part-04') != ''
+        with:
+          name: owner-batch2-encrypted-apps-04
+          path: encrypted/part-04
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('encrypted/part-05') != ''
+        with:
+          name: owner-batch2-encrypted-apps-05
+          path: encrypted/part-05
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('encrypted/part-06') != ''
+        with:
+          name: owner-batch2-encrypted-apps-06
+          path: encrypted/part-06
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('encrypted/part-07') != ''
+        with:
+          name: owner-batch2-encrypted-apps-07
+          path: encrypted/part-07
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
