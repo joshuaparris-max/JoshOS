@@ -73,6 +73,18 @@ jobs:
           mv browser-boot-1.log out/browser-boot-1.log
           mv browser-boot-2.log out/browser-boot-2.log
 
+      - name: Upload failed boot diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: josh-os-product-boot-diagnostics
+          path: |
+            browser-boot-*.log
+            browser-qemu-*.log
+            out/browser-boot-*.log
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Show ISO metadata
         run: |
           ls -lh out/*.iso
