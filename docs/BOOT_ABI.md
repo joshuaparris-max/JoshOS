@@ -1,207 +1,122 @@
-# Josh Boot Protocol roadmap
+# Josh Boot Protocol — frozen wire ABI 0.1
+
+**Status: published experimental baseline, 20 December 2026 (P0.07).** This freezes the existing 0.1 byte layout and field meanings, not a new ABI version or a production/physical-hardware certification. Further compatibility enforcement, shared fixtures, memory-ownership hardening and the complete boot matrix remain P0.08–P0.15. No executable code or on-disk boot image is changed by this specification.
+
+## Ownership and scope
+
+- [JoshOS](https://github.com/joshuaparris-max/JoshOS) owns this canonical wire specification, the native x86-64 kernel, its consumer header [josh_boot_protocol.h](../kernel/src/josh_boot_protocol.h), [adapter](../kernel/src/boot_josh.c), normalised internal boot context and Limine reference adapter. JoshOS owns the kernel's memory ownership and runtime interfaces after handoff.
+- [JoshBIOS](https://github.com/Parris-Tech-Services/JoshBIOS) owns motherboard-specific JoshFirmware, JoshBIOS setup/boot policy, JoshBootloader firmware adapters, disk/filesystem and ELF loading, bootstrap mappings and producer [boot/protocol.h](https://github.com/Parris-Tech-Services/JoshBIOS/blob/main/boot/protocol.h). Its local 32-bit kernel is a regression payload, not the canonical JoshOS kernel. Its [ABI document](https://github.com/Parris-Tech-Services/JoshBIOS/blob/main/docs/BOOT_ABI.md) references this contract.
+- Changes to the wire contract require coordinated review and verification in both repositories. Neither a second independent kernel nor a divergent wire format is the integration mechanism. Limine remains an independent reference path; its own protocol is not this wire format. Linux-backed JoshOS is a separate product track.
+
+## Architecture and entry contract
+
+The handoff target is x86-64 long mode, paging enabled, kernel image loaded and mapped at its ELF virtual addresses, interrupts disabled, a usable mapped bootstrap stack, and physical addresses used by this protocol identity-mapped for early access. Producers must establish a valid C execution environment (including direction flag clear). The native kernel takes over CPU tables and paging during its own initialisation. The loader jumps to the ELF entry, not a firmware C ABI function.
+
+| Register | Value |
+|---|---|
+| RDI | 0x544f4f4248534f4a (JOSH_LOADER_MAGIC1) |
+| RSI | 0x0030564f544f5250 (JOSH_LOADER_MAGIC2) |
+| RDX | Physical address of the identity-accessible JoshBootInfo |
+| RSP | Valid mapped bootstrap stack; current producers use 16-byte aligned stack before jump |
+| RIP | kernel_entry (virtual ELF entry) |
+
+The native `kmain(uint64_t loader_magic1, uint64_t loader_magic2, const void *loader_payload)` receives those first three register values. Both magic registers must match for the Josh adapter to be selected; otherwise the current dispatcher selects the Limine adapter. BIOS stage2 and the UEFI assembly handoff establish these registers. UEFI uses its Microsoft x64 convention internally, not on the final kernel boundary. UEFI must finish ExitBootServices before the final jump. Legacy addresses such as 0x58000 (boot-info) and 0x90000 (stack) are implementation details, not fixed ABI locations.
+
+## Encoding and exact wire layouts
+
+All integer fields are unsigned, fixed-width, little-endian; u32 = 4 bytes, u64 = 8 bytes. No native pointers, compiler-sized enums or implicit padding are on the wire. All three C records use packed layout, alignment 1 byte. Producers should place records and arrays in naturally aligned, readable memory where practical; the byte offsets below are normative, not dependent on compiler alignment or host pointer width. A 0.1 producer emits exactly 224 bytes and 24-byte memory-map strides. The framebuffer is embedded, not a pointer.
+
+### JoshBootInfo — 224 bytes
+
+| Offset (decimal / hex) | Bytes | Field | Meaning |
+|---:|---:|---|---|
+| 0 / 0x00 | 8 | `magic` | Required: 0x30494248534f4a4a. |
+| 8 / 0x08 | 4 | `abi_major` | Required: 0. |
+| 12 / 0x0c | 4 | `abi_minor` | Required for 0.1 producer: 1. |
+| 16 / 0x10 | 4 | `total_size` | Required for 0.1 producer: 224 bytes. |
+| 20 / 0x14 | 4 | `flags` | Presence bits; memory map and framebuffer required. |
+| 24 / 0x18 | 4 | `firmware_type` | Producer sets 1 (legacy BIOS) or 2 (UEFI). Currently not consumed by kernel adapter. |
+| 28 / 0x1c | 4 | `boot_drive` | Legacy BIOS DL zero-extended; current UEFI producer leaves zero. Not a universal disk ID; currently not consumed. |
+| 32 / 0x20 | 8 | `memory_map_address` | Required nonzero physical pointer to entries. |
+| 40 / 0x28 | 4 | `memory_map_entries` | Required entry count, 1–128. |
+| 44 / 0x2c | 4 | `memory_map_entry_size` | Required entry stride in bytes; 24 for 0.1 producer. |
+| 48 / 0x30 | 48 | `framebuffer` | Required embedded 48-byte framebuffer record. |
+| 96 / 0x60 | 8 | `kernel_phys_start` | Required physical image start. |
+| 104 / 0x68 | 8 | `kernel_phys_end` | Required exclusive physical image end; greater than start. |
+| 112 / 0x70 | 8 | `kernel_virt_start` | Required virtual image start. |
+| 120 / 0x78 | 8 | `kernel_virt_end` | Required exclusive virtual image end; greater than start. |
+| 128 / 0x80 | 8 | `rsdp_phys` | Optional physical ACPI RSDP pointer, nonzero when present. |
+| 136 / 0x88 | 8 | `smbios_phys` | Optional physical SMBIOS entry-point pointer, nonzero when present. |
+| 144 / 0x90 | 8 | `command_line_address` | Optional physical address of counted ASCII bytes. |
+| 152 / 0x98 | 4 | `command_line_length` | Optional byte count excluding NUL, 1–127 if present. |
+| 156 / 0x9c | 4 | `reserved0` | Reserved; producer zero. |
+| 160 / 0xa0 | 8 | `bootloader_name_address` | Optional physical address of counted loader-name bytes; not consumed by current kernel. |
+| 168 / 0xa8 | 4 | `bootloader_name_length` | Optional byte count excluding NUL; not consumed by current kernel. |
+| 172 / 0xac | 4 | `reserved1` | Reserved; producer zero. |
+| 176 / 0xb0 | 8 | `kernel_entry` | Required nonzero virtual ELF entry address. |
+| 184 / 0xb8 | 40 | `reserved` | Five reserved u64 words; producer zero. |
+
+### JoshMemoryMapEntry — 24 bytes
+
+| Offset (decimal / hex) | Bytes | Field | Meaning |
+|---:|---:|---|---|
+| 0 / 0x00 | 8 | `base` | Physical start (bytes). |
+| 8 / 0x08 | 8 | `length` | Length in bytes; zero-length entries are skipped by the consumer. |
+| 16 / 0x10 | 4 | `type` | Memory type code; see below. |
+| 20 / 0x14 | 4 | `flags` | Producer attributes; copied through, not an allocation permission. |
+
+### JoshFramebufferInfo — 48 bytes
+
+| Offset (decimal / hex) | Bytes | Field | Meaning |
+|---:|---:|---|---|
+| 0 / 0x00 | 8 | `address` | Physical base of linear framebuffer. |
+| 8 / 0x08 | 4 | `width` | Width in pixels, nonzero. |
+| 12 / 0x0c | 4 | `height` | Height in pixels, nonzero. |
+| 16 / 0x10 | 4 | `pitch` | Bytes per row; nonzero, divisible by four, at least width × 4. |
+| 20 / 0x14 | 4 | `bpp` | Bits per pixel; currently exactly 32. |
+| 24 / 0x18 | 4 | `red_mask_size` | Red bit count, 1–32. |
+| 28 / 0x1c | 4 | `red_mask_shift` | Red least-significant bit, 0–31. |
+| 32 / 0x20 | 4 | `green_mask_size` | Green bit count, 1–32. |
+| 36 / 0x24 | 4 | `green_mask_shift` | Green least-significant bit, 0–31. |
+| 40 / 0x28 | 4 | `blue_mask_size` | Blue bit count, 1–32. |
+| 44 / 0x2c | 4 | `blue_mask_shift` | Blue least-significant bit, 0–31. |
+
+## Flags and enumerations
+
+| Bit | Mask | Name | Meaning |
+|---:|---:|---|---|
+| 0 | 0x01 | MEMORY_MAP | Required |
+| 1 | 0x02 | FRAMEBUFFER | Required |
+| 2 | 0x04 | RSDP | Optional ACPI pointer |
+| 3 | 0x08 | SMBIOS | Optional SMBIOS pointer |
+| 4 | 0x10 | CMDLINE | Optional counted nonempty command line |
+| 5 | 0x20 | LOADER_NAME | Optional counted loader name |
+
+Required mask = 0x03; defined mask = 0x3f. Producers clear undefined bits, absent optional fields and all reserved words. The current kernel ignores undefined bits, reserved words and loader-name metadata; this is not a guarantee of support for arbitrary future required capabilities.
+
+Firmware type: 1 = legacy BIOS; 2 = UEFI. UEFI is already defined by the producer header; the consumer header currently names only legacy BIOS and the adapter does not use the value. No new field or binary change is required to document it. The boot drive is not a portable UEFI device path.
+
+Memory types: 1 usable; 2 reserved; 3 ACPI reclaimable; 4 ACPI NVS; 5 bad. Unknown types are treated as reserved by the kernel. Flags are copied without interpreting them as new memory types. BIOS translates E820; UEFI maps conventional memory to usable, ACPI reclaim/NVS and unusable memory to their respective codes, other types to reserved; current UEFI producer sets entry flags to zero.
+
+## Address, lifetime and validation rules
 
-This document defines the direction for the future contract between JoshBootloader and the canonical Josh kernel.
+All address fields are physical byte addresses except kernel_virt_start, kernel_virt_end and kernel_entry. Physical and virtual image bounds are half-open [start, end); producer must load/map the complete image and make entry lie within its executable mapped range. Values must not wrap. A 64-bit physical address field does not imply arbitrary high physical memory is mapped: both current Josh producers establish a 0–4 GiB identity map, the consumer sets physical_memory_offset=0 and physical_memory_limit=0x100000000. The boot record, referenced readable buffers, active bootstrap structures and framebuffer must be accessible in that mapping when used. Firmware tables must be accessible for subsequent consumers; their lengths/lifetimes must follow their own formats. Physical memory-map descriptors may describe memory above 4 GiB without making it immediately accessible.
 
-It is still an experimental, unfrozen ABI, but Josh Boot Protocol v0 is now exercised end-to-end by the legacy-BIOS JoshBootloader path in QEMU.
+The producer must keep the record, memory-map array, strings, stack, page tables, image and firmware metadata valid until the kernel has copied or safely replaced them, and prevent allocation from overwriting live data. Memory descriptors use half-open physical ranges, must not wrap, and must not mislabel occupied or unsafe memory as available for allocation. The kernel adapter copies map entries and command line, retains framebuffer and table addresses and builds a normalised internal context. Ownership/reclamation rules and comprehensive pointer and overlap checks still need P0.10; this contract states producer obligations, not claims that the current consumer detects every invalid pointer.
 
-## Why this exists
+Framebuffer: linear 32-bit RGB pixels, pitch in bytes; each component's size + shift must be at most 32. Producer must use non-overlapping contiguous RGB masks and provide enough mapped bytes for pitch × height, wholly below 4 GiB. Current validation checks each component independently, not pairwise overlap. No separate pixel-format or alpha field exists. BIOS uses VBE; UEFI uses GOP.
 
-Today the native kernel boots through Limine and reads Limine protocol structures directly.
+Command line: flag clear means empty/absent, fields zero; flag set means nonzero address, 1–127 printable ASCII bytes (0x20–0x7e), no included terminator. Kernel copies the bytes and adds NUL. Loader name uses a nonempty counted printable name, excluding any trailing NUL; current producers send "JoshBootloader BIOS" or "JoshBootloader UEFI". It is informational, not a version/build identity and not currently copied/validated by the consumer. RSDP/SMBIOS are independent optional fields; if a flag is set the respective pointer must be nonzero. A clear flag means absent regardless of the field's value to the current adapter.
 
-JoshBootloader is being developed separately. The correct integration is not to copy the kernel into the bootloader repository. It is to define a small, versioned contract that lets either Limine-adapter code or JoshBootloader provide the same internal boot information.
+## Version and existing acceptance behaviour
 
-## Design goals
+For this baseline, producers set major=0, minor=1, total_size=224, all reserved fields zero. Existing field offsets and meanings are frozen; incompatible changes require a coordinated new major, optional append-only extensions require a new minor and explicit compatibility policy. Do not overload reserved fields or infer support from a higher version. The current consumer checks magic, major=0, minor>=1, total_size>=224, mandatory flags, ordered image bounds and nonzero entry. It accepts 1–128 memory entries with stride 24–4096 bytes, rejects wrapping base+length, skips empty ranges and rejects an entirely empty map. It checks framebuffer and optional table/command-line fields as described. It does not independently validate all physical pointer bounds, firmware type, loader name, reserved words, entry-in-range, overlapping ranges or unknown required capabilities. This is a trusted early-boot boundary, not an untrusted-input parser guarantee. P0.08/P0.10/P0.14 track stronger policy and tests; P0.15 tracks complete conformance/final approval.
 
-- versioned;
-- architecture-explicit;
-- pointer-size-explicit;
-- self-describing enough to reject incompatible hand-offs;
-- stable across bootloader implementation changes;
-- minimal;
-- no filesystem or firmware implementation details leaking upward unnecessarily;
-- optional fields identified by capability/flags;
-- easy to log and validate.
+There are no EFI system-table, modules/initrd, entropy, boot-health, TPM/security state, firmware log, stable boot-device identity or loader-version fields in ABI 0.1. Do not reinterpret reserved words as any of these. Recovery metadata may exist separately on disk; it is not a field in this wire structure. Desktop, filesystem, syscall, networking and application ABIs are out of scope.
 
-## Proposed top-level shape
+## Verification and evidence
 
-Illustrative only:
-
-```c
-struct josh_boot_info {
-    uint64_t magic;
-    uint32_t abi_major;
-    uint32_t abi_minor;
-    uint32_t total_size;
-    uint32_t flags;
-
-    struct josh_memory_map memory;
-    struct josh_framebuffer framebuffer;
-
-    uint64_t rsdp_phys;
-    uint64_t smbios_phys;
-    uint64_t efi_system_table_phys;
-
-    struct josh_boot_device boot_device;
-    struct josh_string command_line;
-    struct josh_module_list modules;
-
-    uint8_t entropy[64];
-
-    struct josh_boot_health boot_health;
-    struct josh_security_state security;
-};
-```
-
-The final ABI should use fixed-width integer fields and explicit lengths/physical addresses.
-
-## Required data for first JoshBootloader → Josh kernel boot
-
-### Required
-
-- ABI magic/version;
-- memory map;
-- framebuffer;
-- kernel image bounds;
-- command line, even if empty;
-- bootloader identity/version;
-- entropy seed if the boot environment can provide one.
-
-### Strongly preferred
-
-- ACPI RSDP;
-- SMBIOS;
-- boot device identity;
-- previous boot-health status.
-
-### Optional initially
-
-- EFI system table;
-- modules/initrd;
-- TPM/measured boot;
-- Secure Boot state;
-- firmware log pointer.
-
-## Memory map contract
-
-Each entry should specify:
-
-- physical base;
-- length;
-- type;
-- attributes/flags if needed.
-
-Define types for at least:
-
-- usable;
-- reserved;
-- ACPI reclaimable;
-- ACPI NVS;
-- bootloader reclaimable;
-- kernel image;
-- framebuffer/MMIO where useful.
-
-The kernel must normalise overlaps and never assume the map is sorted.
-
-## Framebuffer contract
-
-Include:
-
-- physical address;
-- width;
-- height;
-- pitch;
-- bits per pixel;
-- red/green/blue mask sizes and shifts;
-- memory model/format.
-
-This matches the information the current graphics code actually needs.
-
-## Boot health
-
-The bootloader and OS should eventually exchange:
-
-- selected entry ID;
-- previous attempt count;
-- previous failure stage;
-- whether current entry is pending validation;
-- previous-known-good entry ID.
-
-The OS marks a boot healthy only after reaching a defined userspace checkpoint.
-
-## Security state
-
-Expose facts, not policy conclusions:
-
-- UEFI Secure Boot enabled/disabled/unknown;
-- TPM present/absent;
-- measured boot performed/not performed;
-- kernel image verification result;
-- firmware verification status if known.
-
-The kernel/userspace can then make policy decisions.
-
-## Versioning
-
-### Major
-
-Increment when binary interpretation changes incompatibly.
-
-### Minor
-
-Increment for append-only optional fields/capabilities.
-
-Rules:
-
-- structures include sizes;
-- new fields append where practical;
-- consumers ignore unknown optional extensions;
-- required capability bits cause explicit rejection if unsupported;
-- never silently reinterpret a field.
-
-## Transition plan
-
-### Step 1
-
-Create `kernel/src/boot/` abstraction around the current Limine inputs.
-
-### Step 2
-
-Convert Limine framebuffer/memory-map data into internal Josh structures.
-
-### Step 3
-
-Add host tests for validation and malformed structures.
-
-### Step 4
-
-Freeze Josh Boot Protocol v0 enough for an experimental JoshBootloader path.
-
-### Step 5 — implemented and integration-tested
-
-JoshBootloader now discovers an MBR/FAT32 boot partition, loads the canonical kernel from `/BOOT/JOSH/KERNEL.ELF`, validates/loads ELF64 segments and constructs the experimental Josh Boot Protocol v0 hand-off.
-
-### Step 6 — partially complete
-
-The same kernel now boots in QEMU through:
-
-- Limine BIOS;
-- Limine UEFI;
-- JoshBootloader legacy BIOS path.
-
-JoshBootloader UEFI kernel loading remains future work.
-
-### Step 7
-
-Only after repeated success consider v1 stability guarantees.
-
-## Non-goals
-
-The boot protocol should not define:
-
-- desktop/window APIs;
-- filesystem APIs;
-- process APIs;
-- networking;
-- general device driver interfaces.
-
-It ends once the kernel has enough trustworthy platform information to take ownership.
+- Source headers checked at Git blob IDs `b5b559f0ebb32bb9c9cfc86203bc9806325a2e06` (kernel) and `0d7055bf8af4194173a52085605a83039a2ed8b6` (loader). Both have identical record layouts. All 40 field offsets, three sizes and three packed alignments checked with C11 static assertions against each exact header using GCC and Clang in freestanding 32-bit and 64-bit modes (8 compiler/header/architecture combinations passed). No persistent CI comparison is claimed; that is P0.09.
+- Native [host and QEMU CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50580897535) passed.
+- JoshBIOS [bootloader CI](https://github.com/Parris-Tech-Services/JoshBIOS/actions/runs/50580925785) passed the legacy bridge and UEFI/recovery test steps. Current UEFI source constructs this record, captures GOP and memory map, exits boot services and jumps via the [handoff stub](https://github.com/Parris-Tech-Services/JoshBIOS/blob/main/boot/uefi/handoff.S); it is no longer just an entry scaffold. Complete pinned cross-repository conformance and physical verification remain separate tasks.
+- [Master checklist](FULL_STACK_PROGRAMMING_PLAN.md#contracts-and-boot).
