@@ -166,7 +166,7 @@ $(HOST_TEST_APIC_ROUTE): tests/test_apic_route.c src/apic_route.c src/apic.h src
 	mkdir -p $(dir $@)
 	$(HOSTCC) $(HOST_CFLAGS) -I src tests/test_apic_route.c src/apic_route.c -o $@
 
-$(HOST_TEST_PCI): tests/test_pci.c src/pci.c src/pci.h src/io.h
+$(HOST_TEST_PCI): tests/test_pci.c src/pci.c src/pci.h src/io.h src/spinlock.h
 	mkdir -p $(dir $@)
 	$(HOSTCC) $(HOST_CFLAGS) -I src tests/test_pci.c src/pci.c -o $@
 
