@@ -293,7 +293,7 @@ The first native networking slice is deliberately driver-independent and host-te
 
 - [x] network device abstraction;
 - [x] loopback device + live kernel self-test;
-- [ ] **UN-20261024-152-0288** first QEMU NIC driver;
+- [x] **UN-20261024-152-0288** first QEMU NIC driver;
 - [x] Ethernet frame encode/decode primitives;
 - [x] ARP packet encode/decode primitives;
 - [x] IPv4 packet encode/decode + header checksum primitives;
@@ -302,9 +302,9 @@ The first native networking slice is deliberately driver-independent and host-te
 - [x] DHCP OFFER/ACK reply parser;
 - [x] DNS A-query builder + A-response parser;
 - [x] TCP segment parser + IPv4 checksum primitive;
-- [ ] **UN-20261024-152-0297** ARP cache and neighbour state;
-- [ ] **UN-20261024-152-0298** IPv4 interface/routing state;
-- [ ] **UN-20261024-152-0299** live ICMP over a NIC;
+- [x] **UN-20261024-152-0297** ARP cache and neighbour state;
+- [x] **UN-20261024-152-0298** IPv4 interface/routing state;
+- [x] **UN-20261024-152-0299** live ICMP over a NIC;
 - [ ] **UN-20261024-152-0300** live UDP endpoints;
 - [ ] **UN-20261024-152-0301** DHCP client state machine, timers and lease renewal;
 - [ ] **UN-20261024-152-0302** DNS resolver transport/cache;
@@ -312,14 +312,15 @@ The first native networking slice is deliberately driver-independent and host-te
 - [ ] **UN-20261024-152-0304** sockets or deliberately chosen Josh networking API;
 - [ ] **UN-20261024-152-0305** later IPv6.
 
-The checked protocol items above are **wire-format primitives**, not a complete TCP/IP stack. Host tests exercise valid, truncated, malformed and checksum paths, and kernel CI requires the network-device loopback self-test marker. A real e1000/virtio-net path remains dependent on PCI/device discovery, MMIO/DMA, interrupts and stable timeouts/timers.
+The checked wire-format items are primitives, not a complete TCP/IP stack. Host tests exercise valid, truncated, malformed and checksum paths; the `net_stack` tests cover bounded ARP neighbour state, IPv4 interface/routing, ARP request/reply and live ICMP message handling. Kernel CI still requires the loopback self-test marker, and `make network-smoke` boots QEMU with `-nic user,model=e1000` and requires `JOSHOS_NET_INTERFACE_OK`, `JOSHOS_NET_ARP_OK` and `JOSHOS_NET_ICMP_OK`. A missing QEMU NIC is non-fatal for normal boot and reports `JOSHOS_E1000_ABSENT`. DHCP, UDP endpoints, DNS transport and TCP state machines remain open.
 
-Verified native-network runs on 18 Sep 2026 include:
+Verified native-network runs include:
 
 - `35396861756` — freestanding packet code builds and the existing kernel boot remains green;
 - `35396967862` — network-device and packet host tests green;
 - `35396982548` — live kernel loopback self-test green;
-- `35397002256` — normal boot smoke explicitly requires `JOSHOS_NET_LOOPBACK_OK`.
+- `35397002256` — normal boot smoke explicitly requires `JOSHOS_NET_LOOPBACK_OK`;
+- `50598890173` — host network tests and live QEMU e1000 ARP/ICMP smoke green (`JOSHOS_NET_ARP_OK`, `JOSHOS_NET_ICMP_OK`); [workflow run](https://github.com/joshuaparris-max/JoshOS/actions/runs/50598890173).
 
 Networking must include packet validation and hostile-input testing from the start.
 
