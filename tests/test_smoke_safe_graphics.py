@@ -31,9 +31,10 @@ for arg in "$@"; do
     -o*) out="${arg#-o}" ;;
   esac
 done
-mkdir -p "$out/arch/boot/x86_64"
+mkdir -p "$out/arch/boot/x86_64" "$out/boot"
 printf kernel > "$out/arch/boot/x86_64/vmlinuz-linux"
 printf initrd > "$out/arch/boot/x86_64/initramfs-linux.img"
+: > "$out/boot/2026-12-20-08-30-00.uuid"
 '''
 
 
@@ -76,6 +77,7 @@ class SafeGraphicsSmokeTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
         self.assertIn("safe-graphics-boot: complete", completed.stdout)
         self.assertIn("josh.safegraphics=1", args)
+        self.assertIn("archisosearchuuid=2026-12-20-08-30-00", args)
         self.assertNotIn("nomodeset", args)
         self.assertNotIn("JOSHOS_GRAPHICS_WARNING", args)
 

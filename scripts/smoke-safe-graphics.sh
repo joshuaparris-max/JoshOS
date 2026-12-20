@@ -2,7 +2,7 @@
 set -euo pipefail
 iso="${1:?pass the product live ISO}"
 [[ -f "$iso" ]] || { echo "ISO not found: $iso" >&2; exit 2; }
-for tool in qemu-system-x86_64 7z python3; do
+for tool in qemu-system-x86_64 7z; do
   command -v "$tool" >/dev/null || { echo "Required tool not found: $tool" >&2; exit 2; }
 done
 
@@ -29,22 +29,28 @@ trap 'exit 143' TERM
 # for a boot-menu keypress. The generated BIOS/UEFI menu entries are covered by
 # tests/test_prepare_live_boot_menu.py; this QEMU run proves the same parameter
 # reaches a real software-rendered Wayland session.
-7z x -y -o"$tmp/iso" "$iso" 'arch/boot/x86_64/*' >/dev/null
+#
+# ArchISO's initramfs finds the live medium using archisosearchuuid. Current
+# builds use a timestamp and place /boot/<timestamp>.uuid on the ISO. Use that
+# marker so direct-kernel boot finds the same medium as the generated entries;
+# the ISO volume label is not the search value.
+7z x -y -o"$tmp/iso" "$iso" 'arch/boot/x86_64/*' 'boot/*.uuid' >/dev/null
 kernel="$tmp/iso/arch/boot/x86_64/vmlinuz-linux"
 initrd="$tmp/iso/arch/boot/x86_64/initramfs-linux.img"
 [[ -s "$kernel" && -s "$initrd" ]] || {
   echo "ISO did not contain the expected archiso kernel/initramfs" >&2
   exit 1
 }
-label="$(python3 - "$iso" <<'PY'
-import sys
-with open(sys.argv[1], 'rb') as image:
-    image.seek(16 * 2048 + 40)
-    print(image.read(32).decode('ascii', 'ignore').strip())
-PY
-)"
-case "$label" in
-  ''|*[!A-Za-z0-9_.-]*) echo "Unrecognised ISO volume label: $label" >&2; exit 1 ;;
+shopt -s nullglob
+uuid_files=("$tmp/iso"/boot/*.uuid)
+shopt -u nullglob
+[[ "${#uuid_files[@]}" -eq 1 ]] || {
+  echo "ISO did not contain exactly one /boot/*.uuid search marker" >&2
+  exit 1
+}
+archiso_uuid="$(basename "${uuid_files[0]}" .uuid)"
+case "$archiso_uuid" in
+  ''|*[!A-Za-z0-9_.-]*) echo "Unrecognised archiso search UUID: $archiso_uuid" >&2; exit 1 ;;
 esac
 
 accel=(-accel tcg -cpu max)
@@ -65,7 +71,7 @@ console="out/safe-graphics-console.log"
 : >"$console"
 qemu-system-x86_64 -machine q35 "${accel[@]}" -smp "$cpus" -m 4096 \
   -kernel "$kernel" -initrd "$initrd" \
-  -append "archisobasedir=arch archisosearchuuid=$label josh.safegraphics=1 console=ttyS0,115200 console=tty0" \
+  -append "archisobasedir=arch archisosearchuuid=$archiso_uuid josh.safegraphics=1 console=ttyS0,115200 console=tty0" \
   -drive "file=$iso,media=cdrom,readonly=on" \
   -smbios type=1,manufacturer=QEMU,product=JoshOS-Acceptance \
   -nic user,model=e1000 -vga virtio -display none \
