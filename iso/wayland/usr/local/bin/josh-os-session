@@ -10,8 +10,10 @@ fi
 if grep -qiE 'qemu|bochs' /sys/class/dmi/id/sys_vendor; then
   export WLR_RENDERER=pixman WLR_NO_HARDWARE_CURSORS=1 LIBGL_ALWAYS_SOFTWARE=1
 fi
+logger -t josh-os-session "Starting labwc; runtime=${XDG_RUNTIME_DIR:-unset} session=${XDG_SESSION_ID:-unset}"
 for attempt in 1 2 3; do
-  labwc -C /etc/xdg/labwc && exit 0
+  if labwc -C /etc/xdg/labwc > >(systemd-cat -t labwc) 2>&1; then exit 0; fi
+  logger -t josh-os-session "labwc exited unsuccessfully (attempt $attempt)"
   sleep 2
 done
 exit 1

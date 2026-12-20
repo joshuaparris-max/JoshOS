@@ -38,7 +38,9 @@ concurrency:
 jobs:
   build-iso:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 30
+    outputs:
+      candidate-id: ${{ steps.candidate.outputs.artifact-id }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -62,6 +64,7 @@ jobs:
           python -m py_compile iso/overlay/usr/local/lib/josh-os/network-control.py
           python -m unittest tests/test_app_store_catalog.py
           python tests/test_iso_build_profile.py -v
+          python tests/test_smoke_wayland.py -v
           node --check shell/apps.js
           python -m unittest discover -s iso/tests -p 'test_*.py'
           grep -q "/api/apps/catalog" shell/apps.js
@@ -92,69 +95,50 @@ jobs:
           restore-keys: |
             arch-packages-v1-${{ runner.arch }}-
 
-      - name: Build ISO and prepare VM dependencies concurrently
+      - name: Build ISO
         id: iso
         env:
           JOSH_ISO_COMPRESSION: ${{ inputs.compression || 'fast' }}
         run: |
           set -euo pipefail
           start=$SECONDS
-          (sudo apt-get update -qq && sudo apt-get install -y qemu-system-x86 e2fsprogs ovmf acl) >"$RUNNER_TEMP/josh-vm-setup.log" 2>&1 &
-          vm_setup=$!
-          trap 'kill "$vm_setup" 2>/dev/null || true' EXIT
-          build_status=0
           docker run --rm --privileged \
             -v "$PWD:/work" \
             -v "$RUNNER_TEMP/josh-pacman:/var/cache/pacman/pkg" \
             -e JOSH_ISO_COMPRESSION \
             -w /work \
             archlinux:latest \
-            bash -lc 'sed -i -E "s/^[[:space:]#]*ParallelDownloads[[:space:]]*=.*/ParallelDownloads = 8/" /etc/pacman.conf && pacman -Syu --needed --noconfirm archiso git python && git config --global --add safe.directory /work && bash ./scripts/build-iso.sh' || build_status=$?
-          vm_status=0
-          wait "$vm_setup" || vm_status=$?
-          cat "$RUNNER_TEMP/josh-vm-setup.log"
-          echo "combined_build_setup_seconds=$((SECONDS - start))" | tee -a "$RUNNER_TEMP/josh-build-timing.log"
-          (( build_status == 0 )) || exit "$build_status"
-          (( vm_status == 0 )) || exit "$vm_status"
+            bash -lc 'sed -i -E "s/^[[:space:]#]*ParallelDownloads[[:space:]]*=.*/ParallelDownloads = 8/" /etc/pacman.conf && pacman -Syu --needed --noconfirm archiso git python && git config --global --add safe.directory /work && bash ./scripts/build-iso.sh'
+          echo "iso_build_seconds=$((SECONDS - start))" | tee "$RUNNER_TEMP/josh-build-timing.log"
 
       - name: Take ownership of build output
         if: always()
         run: |
           sudo chown -R "$(id -u):$(id -g)" out "$RUNNER_TEMP/josh-pacman"
           cp "$RUNNER_TEMP/josh-build-timing.log" out/ 2>/dev/null || true
-          cp "$RUNNER_TEMP/josh-vm-setup.log" out/ 2>/dev/null || true
 
-      - name: Unattended BIOS and UEFI Firefox persistence
+      - name: Validate candidate checksum
         run: |
-          if test -e /dev/kvm; then sudo setfacl -m u:"$(id -un)":rw /dev/kvm; fi
-          start=$SECONDS
-          status=0
-          bash scripts/smoke-wayland.sh "$(ls out/josh-os-*.iso | head -1)" || status=$?
-          echo "boot_acceptance_seconds=$((SECONDS - start))" | tee -a out/build-performance.env
-          cat out/build-performance.env >> "$GITHUB_STEP_SUMMARY"
-          exit "$status"
+          cd out
+          sha256sum -c SHA256SUMS
+          test "$(find . -maxdepth 1 -name 'josh-os-*.iso' -type f | wc -l)" -eq 1
+          cat build-performance.env >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Retain boot evidence even on failure
-        if: always()
+      - name: Upload reusable ISO candidate (NOT boot verified)
+        id: candidate
         uses: actions/upload-artifact@v4
         with:
-          name: JoshOS-boot-evidence
-          path: |
-            out/*.log
-            out/build-info
-            out/build-performance.env
-            out/package-inputs
-            out/SHA256SUMS
-          retention-days: 7
-
-      - name: Upload verified live image
-        uses: actions/upload-artifact@v4
-        with:
-          name: JoshOS-Stage0-Live-x86_64
+          name: JoshOS-UNVERIFIED-Live-x86_64
           path: |
             out/*.iso
             out/SHA256SUMS
+            out/build-info
+            out/package-inputs
+            out/build-performance.env
+            out/josh-build-timing.log
+          if-no-files-found: error
           compression-level: 0
+          overwrite: true
           retention-days: 7
 
       # Save only verified package archives, not package databases, keyrings,
@@ -191,3 +175,83 @@ jobs:
         with:
           path: ${{ runner.temp }}/josh-pacman
           key: arch-packages-v1-${{ runner.arch }}-${{ steps.cache-week.outputs.week }}-${{ hashFiles('iso/wayland.packages') }}
+
+  boot-acceptance:
+    needs: build-iso
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Download the exact built candidate
+        uses: actions/download-artifact@v4
+        with:
+          name: JoshOS-UNVERIFIED-Live-x86_64
+          path: out
+
+      - name: Verify candidate checksum and source revision
+        run: |
+          cd out
+          sha256sum -c SHA256SUMS
+          grep -Fx "BUILD=\"$(git -C .. rev-parse HEAD)\"" build-info
+          test "$(find . -maxdepth 1 -name 'josh-os-*.iso' -type f | wc -l)" -eq 1
+
+      - name: Prepare VM dependencies
+        run: |
+          if ! command -v qemu-system-x86_64 >/dev/null || ! command -v mkfs.ext4 >/dev/null || ! command -v setfacl >/dev/null || ! test -f /usr/share/OVMF/OVMF_CODE_4M.fd || ! test -f /usr/share/OVMF/OVMF_VARS_4M.fd; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends qemu-system-x86 e2fsprogs ovmf acl
+          fi
+          if test -e /dev/kvm; then sudo setfacl -m u:"$(id -un)":rw /dev/kvm; fi
+
+      - name: BIOS boot then UEFI Firefox persistence
+        run: |
+          start=$SECONDS
+          status=0
+          bash scripts/smoke-wayland.sh "$(ls out/josh-os-*.iso | head -1)" || status=$?
+          echo "boot_acceptance_seconds=$((SECONDS - start))" | tee -a out/build-performance.env
+          cat out/build-performance.env >> "$GITHUB_STEP_SUMMARY"
+          cat out/boot-performance.env >> "$GITHUB_STEP_SUMMARY" || true
+          exit "$status"
+
+      - name: Retain evidence even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: JoshOS-boot-evidence
+          path: |
+            out/*.log
+            out/build-info
+            out/*performance.env
+            out/package-inputs
+            out/SHA256SUMS
+          overwrite: true
+          retention-days: 7
+
+      - name: Record verified candidate without uploading ISO twice
+        env:
+          CANDIDATE_ID: ${{ needs.build-iso.outputs.candidate-id }}
+          RUN_ID: ${{ github.run_id }}
+          REPO: ${{ github.repository }}
+        run: |
+          cd out
+          sha256sum -c SHA256SUMS
+          test -n "$CANDIDATE_ID"
+          printf 'BIOS + UEFI desktop and Firefox persistence passed\nrun=%s\ncandidate-artifact-id=%s\n' "$RUN_ID" "$CANDIDATE_ID" > VERIFIED.txt
+          printf '\nDownload the verified candidate: https://github.com/%s/actions/runs/%s/artifacts/%s\n' "$REPO" "$RUN_ID" "$CANDIDATE_ID" | tee -a VERIFIED.txt "$GITHUB_STEP_SUMMARY"
+          cat SHA256SUMS >> VERIFIED.txt
+
+      - name: Publish verification record
+        uses: actions/upload-artifact@v4
+        with:
+          name: JoshOS-VERIFIED-boot-evidence
+          path: |
+            out/VERIFIED.txt
+            out/SHA256SUMS
+            out/build-info
+            out/*performance.env
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7

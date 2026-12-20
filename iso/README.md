@@ -36,8 +36,18 @@ The result is written to `out/josh-os-*.iso`. The Wayland product build defaults
 ## Build in GitHub Actions
 
 The **Build Josh OS Product ISO** workflow builds inside a privileged Arch Linux
-container and uploads `JoshOS-Stage0-Live-x86_64` as a workflow artifact. It
-also publishes a `SHA256SUMS` file beside the ISO.
+container and uploads a checksum-checked `JoshOS-UNVERIFIED-Live-x86_64`
+candidate before boot testing. A separate `boot-acceptance` job downloads the
+same bytes and runs BIOS then UEFI using the same persistent disk. A successful
+job publishes `JoshOS-VERIFIED-boot-evidence` containing the exact ISO checksum
+and download link. Only use the candidate as a verified image when that record
+matches its checksum and the acceptance job succeeded. The ISO is uploaded once.
+If acceptance fails, use **Re-run failed jobs** on the same run within the
+seven-day artifact retention period; no successful build job needs repeating.
+Changing guest software requires a new ISO. Boot-stage timeouts are configurable
+for slow hosts; guest failures, stalled stages and missing markers remain fatal.
+BIOS and UEFI are sequential because the second boot must restore browser state
+from the first. No paid runner or dropped hardware packages are required.
 
 ## VirtualBox
 
