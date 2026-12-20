@@ -89,70 +89,18 @@ keyboard-smoke: $(IMAGE).iso
 	python3 kernel/tests/qemu_keyboard_smoke.py $(IMAGE).iso
 
 fault-smoke: limine-binary/limine kernel/.deps-obtained limine.conf
+	@set -e; mkdir -p panic-evidence; \
+	  for kind in ud2 divide page gp double_fault early; do \
+	    macro=$$(printf '%s' "$$kind" | tr '[:lower:]' '[:upper:]'); \
+	    image="JoshOS-panic-$$kind"; \
+	    $(MAKE) -C kernel clean; \
+	    $(MAKE) IMAGE="$$image" EXTRA_CPPFLAGS="-DJOSHOS_FAULT_TEST_$$macro" "$$image.iso"; \
+	    sha256sum "$$image.iso" kernel/bin/kernel > "panic-evidence/$$kind.sha256"; \
+	    nm -n kernel/bin/kernel > "panic-evidence/$$kind.symbols"; \
+	    python3 kernel/tests/qemu_panic_smoke.py "$$image.iso" "$$kind"; \
+	    rm -f "$$image.iso"; \
+	  done
 	$(MAKE) -C kernel clean
-	$(MAKE) IMAGE=$(FAULT_IMAGE) EXTRA_CPPFLAGS=-DJOSHOS_FAULT_TEST_UD2 $(FAULT_IMAGE).iso
-	rm -f fault-boot.log
-	-timeout 10s qemu-system-x86_64 -M q35 -m 256M -cdrom $(FAULT_IMAGE).iso -display none -serial stdio -no-reboot > fault-boot.log 2>&1
-	grep -q JOSHOS_GDT_TSS_OK fault-boot.log
-	grep -q JOSHOS_IDT_OK fault-boot.log
-	grep -q JOSHOS_FAULT_TEST_UD2 fault-boot.log
-	grep -q 'VECTOR=0x0000000000000006' fault-boot.log
-	grep -q JOSHOS_REGISTER_DUMP fault-boot.log
-	grep -q 'RAX=0x1122334455667788' fault-boot.log
-	grep -q 'R15=0x8877665544332211' fault-boot.log
-	grep -q JOSHOS_PANIC_HALT fault-boot.log
-	@echo "Josh OS invalid-opcode register-frame smoke test passed."
-	$(MAKE) -C kernel clean
-	rm -f fault-boot.log $(FAULT_IMAGE).iso
-
-	$(MAKE) IMAGE=$(DIVIDE_FAULT_IMAGE) EXTRA_CPPFLAGS=-DJOSHOS_FAULT_TEST_DIVIDE $(DIVIDE_FAULT_IMAGE).iso
-	rm -f divide-fault-boot.log
-	-timeout 10s qemu-system-x86_64 -M q35 -m 256M -cdrom $(DIVIDE_FAULT_IMAGE).iso -display none -serial stdio -no-reboot > divide-fault-boot.log 2>&1
-	grep -q JOSHOS_FAULT_TEST_DIVIDE divide-fault-boot.log
-	grep -q 'VECTOR=0x0000000000000000' divide-fault-boot.log
-	grep -q JOSHOS_REGISTER_DUMP divide-fault-boot.log
-	grep -q JOSHOS_PANIC_HALT divide-fault-boot.log
-	@echo "Josh OS divide-by-zero smoke test passed."
-	$(MAKE) -C kernel clean
-	rm -f divide-fault-boot.log $(DIVIDE_FAULT_IMAGE).iso
-
-	$(MAKE) IMAGE=$(PAGE_FAULT_IMAGE) EXTRA_CPPFLAGS=-DJOSHOS_FAULT_TEST_PAGE $(PAGE_FAULT_IMAGE).iso
-	rm -f page-fault-boot.log
-	-timeout 10s qemu-system-x86_64 -M q35 -m 256M -cdrom $(PAGE_FAULT_IMAGE).iso -display none -serial stdio -no-reboot > page-fault-boot.log 2>&1
-	cat page-fault-boot.log
-	grep -q JOSHOS_FAULT_TEST_PAGE page-fault-boot.log
-	grep -qi 'VECTOR=0x000000000000000E' page-fault-boot.log
-	grep -q 'CR2=0x00007FFFFFFFF000' page-fault-boot.log
-	grep -q JOSHOS_REGISTER_DUMP page-fault-boot.log
-	grep -q JOSHOS_PANIC_HALT page-fault-boot.log
-	@echo "Josh OS page-fault smoke test passed."
-	$(MAKE) -C kernel clean
-	rm -f page-fault-boot.log $(PAGE_FAULT_IMAGE).iso
-
-	$(MAKE) IMAGE=$(GP_FAULT_IMAGE) EXTRA_CPPFLAGS=-DJOSHOS_FAULT_TEST_GP $(GP_FAULT_IMAGE).iso
-	rm -f gp-fault-boot.log
-	-timeout 10s qemu-system-x86_64 -M q35 -m 256M -cdrom $(GP_FAULT_IMAGE).iso -display none -serial stdio -no-reboot > gp-fault-boot.log 2>&1
-	grep -q JOSHOS_FAULT_TEST_GP gp-fault-boot.log
-	grep -qi 'VECTOR=0x000000000000000D' gp-fault-boot.log
-	grep -q JOSHOS_REGISTER_DUMP gp-fault-boot.log
-	grep -q JOSHOS_PANIC_HALT gp-fault-boot.log
-	@echo "Josh OS general-protection-fault smoke test passed."
-	$(MAKE) -C kernel clean
-	rm -f gp-fault-boot.log $(GP_FAULT_IMAGE).iso
-
-	$(MAKE) IMAGE=$(DOUBLE_FAULT_IMAGE) EXTRA_CPPFLAGS=-DJOSHOS_FAULT_TEST_DOUBLE_FAULT $(DOUBLE_FAULT_IMAGE).iso
-	rm -f double-fault-boot.log
-	-timeout 10s qemu-system-x86_64 -M q35 -m 256M -cdrom $(DOUBLE_FAULT_IMAGE).iso -display none -serial stdio -no-reboot > double-fault-boot.log 2>&1
-	grep -q JOSHOS_GDT_TSS_OK double-fault-boot.log
-	grep -q JOSHOS_IDT_OK double-fault-boot.log
-	grep -q JOSHOS_FAULT_TEST_DOUBLE_FAULT double-fault-boot.log
-	grep -q 'VECTOR=0x0000000000000008' double-fault-boot.log
-	grep -q 'ERROR=0x0000000000000000' double-fault-boot.log
-	grep -q JOSHOS_REGISTER_DUMP double-fault-boot.log
-	grep -q JOSHOS_PANIC_HALT double-fault-boot.log
-	@echo "Josh OS double-fault smoke test passed."
-	$(MAKE) -C kernel clean
-	rm -f double-fault-boot.log $(DOUBLE_FAULT_IMAGE).iso
 
 ring3-smoke: limine-binary/limine kernel/.deps-obtained limine.conf
 	$(MAKE) -C kernel clean

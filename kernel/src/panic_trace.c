@@ -24,6 +24,11 @@ panic_trace_t panic_walk(uint64_t rbp, uint64_t rsp, uint64_t low, uint64_t high
             result.stop = PANIC_TRACE_BAD_FRAME;
             return result;
         }
+        /* The owned bootstrap stack ends in a synthetic null return. */
+        if (!next && !address) {
+            result.stop = PANIC_TRACE_END;
+            return result;
+        }
         if (address < text_low || address >= text_high) {
             result.stop = PANIC_TRACE_BAD_RETURN;
             return result;

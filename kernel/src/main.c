@@ -45,6 +45,7 @@ static __attribute__((noinline)) void deliberate_fault(void) {
         :
         : "rax", "r14", "r15", "memory"
     );
+    halt_forever();
 #endif
 
 #ifdef JOSHOS_FAULT_TEST_DIVIDE

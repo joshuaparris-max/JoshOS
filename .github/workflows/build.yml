@@ -47,6 +47,14 @@ jobs:
       - name: Exception fault smoke test
         run: make fault-smoke
 
+      - name: Retain panic screenshots, serial and symbol evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase2-panic-evidence
+          path: panic-evidence/
+          if-no-files-found: warn
+
       - name: Ring 3 syscall smoke test
         run: make ring3-smoke
 
