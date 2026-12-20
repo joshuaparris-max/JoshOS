@@ -1,0 +1,29 @@
+#!/bin/bash
+set -euo pipefail
+trap 'echo JOSHOS_FAIL line=$LINENO' ERR
+echo JOSHOS_SESSION_STARTED
+wayland-info > "$XDG_RUNTIME_DIR/wayland-info"
+grep -q wl_output "$XDG_RUNTIME_DIR/wayland-info"
+for _ in {1..90}; do
+  if pgrep -xu "$UID" waybar && pactl info >/dev/null && pgrep -xu "$UID" wireplumber; then break; fi
+  sleep 1
+done
+pgrep -xu "$UID" waybar
+pactl info
+pgrep -xu "$UID" wireplumber
+foot sh -c 'printf "Josh OS terminal"; touch "$XDG_RUNTIME_DIR/terminal-ready"; sleep 8' &
+for _ in {1..60}; do [[ -f "$XDG_RUNTIME_DIR/terminal-ready" ]] && break; sleep 1; done
+test -f "$XDG_RUNTIME_DIR/terminal-ready"
+grim "$XDG_RUNTIME_DIR/desktop.png"
+test -s "$XDG_RUNTIME_DIR/desktop.png"
+echo JOSHOS_WAYLAND_TERMINAL_READY
+test -f /run/josh-os-persistence-active
+findmnt -M /home/josh
+for _ in {1..60}; do
+  if ip route show default | grep -q default && getent ahostsv4 example.org && curl -fsS --max-time 10 https://example.org/ -o /dev/null; then
+    echo JOSHOS_HTTPS_READY
+    break
+  fi
+  sleep 2
+done
+python /usr/local/lib/josh-os/firefox-test

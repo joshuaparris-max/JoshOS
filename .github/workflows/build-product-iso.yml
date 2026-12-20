@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   build-iso:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
@@ -52,6 +52,10 @@ jobs:
           bash -n iso/overlay/usr/local/lib/josh-os/browser-ready-probe
           bash -n iso/overlay/usr/local/lib/josh-os/browser-media-probe
           bash -n scripts/smoke-product-browser.sh
+          bash -n scripts/smoke-wayland.sh
+          bash -n iso/wayland/usr/local/bin/josh-os-session
+          bash -n iso/wayland/usr/local/lib/josh-os/desktop-test
+          python -m py_compile scripts/prepare-live.py iso/wayland/usr/local/lib/josh-os/firefox-test
 
       - name: Build ISO in Arch Linux
         run: |
@@ -64,29 +68,31 @@ jobs:
       - name: Take ownership of build output
         run: sudo chown -R "$(id -u):$(id -g)" out
 
-      - name: Product browser two-boot smoke test
+      - name: Unattended BIOS and UEFI Firefox persistence
         run: |
           sudo apt-get update
-          sudo apt-get install -y qemu-system-x86 e2fsprogs
-          iso="$(ls -1 out/josh-os-*.iso | head -n1)"
-          bash scripts/smoke-product-browser.sh "$iso" out/browser-persistence-test.img
-          mv browser-boot-1.log out/browser-boot-1.log
-          mv browser-boot-2.log out/browser-boot-2.log
+          sudo apt-get install -y qemu-system-x86 e2fsprogs ovmf
+          if test -e /dev/kvm; then sudo setfacl -m u:"$(id -un)":rw /dev/kvm; fi
+          bash scripts/smoke-wayland.sh "$(ls out/josh-os-*.iso | head -1)"
 
-      - name: Show ISO metadata
-        run: |
-          ls -lh out/*.iso
-          sha256sum out/*.iso | tee out/SHA256SUMS
+      - name: Retain boot evidence even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: JoshOS-boot-evidence
+          path: |
+            out/*.log
+            out/build-info
+            out/package-inputs
+            out/SHA256SUMS
+          retention-days: 7
 
-      - name: Upload bootable ISO
+      - name: Upload verified live image
         uses: actions/upload-artifact@v4
         with:
           name: JoshOS-Stage0-Live-x86_64
           path: |
             out/*.iso
             out/SHA256SUMS
-            out/browser-boot-1.log
-            out/browser-boot-2.log
-          if-no-files-found: error
           compression-level: 0
-          retention-days: 14
+          retention-days: 7

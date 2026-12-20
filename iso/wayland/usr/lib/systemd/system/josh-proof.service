@@ -1,0 +1,11 @@
+[Unit]
+Description=Josh OS virtual acceptance serial evidence
+ConditionVirtualization=vm
+After=systemd-journald.service
+[Service]
+ExecCondition=/usr/bin/grep -qx JoshOS-Acceptance /sys/class/dmi/id/product_name
+ExecStart=/usr/bin/journalctl -b -f -n all -o cat -t josh-proof -t greetd -t josh-os-session -t labwc -t josh-os-persistence
+StandardOutput=tty
+TTYPath=/dev/ttyS0
+[Install]
+WantedBy=multi-user.target

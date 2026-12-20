@@ -1,0 +1,53 @@
+#!/usr/bin/python
+"""Verify Firefox rendering and origin persistence on an isolated VM profile."""
+import http.server
+import os
+from pathlib import Path
+import subprocess
+import time
+
+home = Path.home()
+profile = home/'.local/share/josh-smoke'
+profile.mkdir(mode=0o700, parents=True, exist_ok=True)
+flag = profile/'boot-evidence'
+expected = 'restored' if flag.exists() else 'fresh'
+result = None
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        global result
+        if self.path == '/':
+            self.send_response(200)
+            self.send_header('Content-Type','text/html')
+            self.end_headers()
+            self.wfile.write(b'''<!doctype html><title>Josh OS Firefox test</title>
+<h1>Josh OS</h1><canvas></canvas><script>
+const canvas = document.querySelector('canvas').getContext('2d');
+canvas.fillRect(0,0,30,30);
+const value=localStorage.getItem('boot')==='one'?'restored':'fresh';
+localStorage.setItem('boot','one');
+requestAnimationFrame(()=>requestAnimationFrame(()=>{
+  if(canvas.getImageData(2,2,1,1).data[3]===255)fetch('/result/'+value)
+}));
+</script>''')
+        elif self.path in ['/result/fresh','/result/restored']:
+            result = self.path.split('/')[-1]
+            self.send_response(204)
+            self.end_headers()
+        else:
+            self.send_error(404)
+
+with http.server.HTTPServer(('127.0.0.1',17392),Handler) as server:
+    server.timeout=2
+    browser=subprocess.Popen(['firefox','--no-remote','--profile',str(profile),'http://127.0.0.1:17392/'])
+    deadline=time.monotonic()+150
+    while browser.poll() is None and not result and time.monotonic()<deadline:
+        server.handle_request()
+    if result != expected:
+        raise SystemExit(f'Firefox expected {expected}, got {result}')
+    time.sleep(8)
+    browser.terminate()
+    browser.wait(timeout=40)
+    flag.write_text('one\n')
+    os.sync()
+    print('JOSHOS_FIREFOX_'+result.upper(), flush=True)

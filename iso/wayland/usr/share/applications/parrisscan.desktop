@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=ParrisScan
+Exec=/usr/bin/python /opt/josh-os/parrisscan.py
+Icon=scanner
+Categories=Graphics;Scanning;

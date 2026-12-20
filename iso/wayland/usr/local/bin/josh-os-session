@@ -1,0 +1,17 @@
+#!/bin/bash
+set -eu
+export XDG_SESSION_TYPE=wayland XDG_CURRENT_DESKTOP=labwc XDG_SESSION_DESKTOP=JoshOS
+export MOZ_ENABLE_WAYLAND=1 BROWSER=firefox TERMINAL=foot
+export XDG_CONFIG_HOME="$HOME/.config"
+mkdir -p "$XDG_CONFIG_HOME" "$HOME/Downloads" "$HOME/Documents"
+if [[ -z "$DBUS_SESSION_BUS_ADDRESS" ]]; then
+  export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+fi
+if grep -qiE 'qemu|bochs' /sys/class/dmi/id/sys_vendor; then
+  export WLR_RENDERER=pixman WLR_NO_HARDWARE_CURSORS=1 LIBGL_ALWAYS_SOFTWARE=1
+fi
+for attempt in 1 2 3; do
+  labwc -C /etc/xdg/labwc && exit 0
+  sleep 2
+done
+exit 1
