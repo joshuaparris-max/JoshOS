@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=JoshSuite Estate
+Comment=Browse the shared JoshHub application registry; web access required
+Exec=/usr/bin/firefox https://joshhub-gold.vercel.app/estate?view=joshsuite
+Icon=applications-other
+Terminal=false
+Categories=Network;

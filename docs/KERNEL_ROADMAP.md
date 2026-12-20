@@ -234,6 +234,7 @@ The first ABI should be deliberately small.
 ## K11 — Init and userspace
 
 - [ ] **UN-20261024-152-0236** executable loader;
+  - IN PROGRESS. The ELF64 validator now feeds a host-tested 4 KiB page preparation helper covering file bytes, BSS, padding and permission flags. Address-space mapping, failure cleanup and executing an ELF entry in Ring 3 remain open. The existing Ring 3 smoke uses a raw probe.
 - [ ] **UN-20261024-152-0237** first userspace init;
 - [ ] **UN-20261024-152-0238** service supervisor;
 - [ ] **UN-20261024-152-0239** logging service;
