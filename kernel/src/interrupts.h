@@ -6,10 +6,8 @@
 /*
  * Canonical exception-entry frame built by exception_stubs.S.
  *
- * stack_rsp/stack_ss are physically present only when the CPU changed stacks
- * (for example the vector-8 IST path) or crossed privilege levels. Kernel
- * exceptions without a stack switch derive the interrupted RSP from the frame
- * address instead of reading those optional slots.
+ * In 64-bit mode SS:RSP are pushed for every exception, including same-CPL
+ * delivery. They are the actual interrupted stack, including IST switches.
  */
 typedef struct {
     uint64_t rax;

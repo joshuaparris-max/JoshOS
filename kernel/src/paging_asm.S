@@ -12,5 +12,7 @@ paging_activate:
     movq %rdi, %cr3
     leaq paging_transition_stack_top(%rip), %rsp
     xorq %rbp, %rbp
+    /* Match the SysV entry alignment and terminate frame chains. */
+    pushq $0
     jmp *%rsi
 .size paging_activate, .-paging_activate

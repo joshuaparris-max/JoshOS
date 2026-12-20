@@ -26,7 +26,7 @@ exception_stub_\vector:
  * exceptions that define one. The stubs above normalise the stack so that
  * every exception has:
  *
- *   vector, error, RIP, CS, RFLAGS, [old RSP, old SS]
+ *   vector, error, RIP, CS, RFLAGS, old RSP, old SS
  *
  * We then push every general-purpose register in reverse struct order so
  * %rsp points directly at exception_frame_t.
