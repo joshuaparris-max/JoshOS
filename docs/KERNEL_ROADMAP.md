@@ -56,10 +56,10 @@ Implement:
 - [x] general-protection-fault handler;
 - [x] double-fault strategy;
 - [x] register dump;
-- [ ] **UN-20261024-152-0059** stack trace groundwork where feasible;
-- [ ] **UN-20261024-152-0060** graphical + serial panic path.
+- [x] **UN-20261024-152-0059** stack trace groundwork where feasible;
+- [x] **UN-20261024-152-0060** graphical + serial panic path.
 
-The kernel installs its own 64-bit GDT and TSS before loading the IDT. TSS IST1 points at a dedicated 16 KiB emergency stack and exception vector 8 selects that IST for double-fault entry. CI deliberately makes #GP delivery fail, forcing the CPU into vector 8, and requires the double-fault panic marker and zero error code. Josh-owned x86-64 assembly stubs now normalise all vectors into a canonical exception frame and preserve RAX, RBX, RCX, RDX, RSI, RDI, RBP, RSP and R8–R15 before entering C. The serial panic reports those registers alongside vector, error code, RIP, CS and RFLAGS; page faults also report CR2. CI seeds known RAX and R15 values immediately before an invalid opcode and requires the panic dump to recover both values exactly. The new Phase 2 candidate preserves frame pointers, walks only the prevalidated owned bootstrap stack (maximum 12 return addresses, monotonically increasing aligned frame links, text-range return targets), and renders a bounded allocation-free panic display using the validated framebuffer. Early faults, double-fault unwind, unknown stack ranges and non-owned page-table roots retain serial-only or unavailable-trace diagnostics as appropriate. The actual fault matrix requires independent QEMU screenshot evidence, not just a success marker. Full unwinding of arbitrary thread/user stacks, symbolisation in-kernel and recovery from corrupt page tables remain out of scope.
+The kernel installs its own 64-bit GDT and TSS before loading the IDT. TSS IST1 points at a dedicated 16 KiB emergency stack and exception vector 8 selects that IST for double-fault entry. CI deliberately makes #GP delivery fail, forcing the CPU into vector 8, and requires the double-fault panic marker and zero error code. Josh-owned x86-64 assembly stubs now normalise all vectors into a canonical exception frame and preserve RAX, RBX, RCX, RDX, RSI, RDI, RBP, RSP and R8–R15 before entering C. The serial panic reports those registers alongside vector, error code, RIP, CS and RFLAGS; page faults also report CR2. CI seeds known RAX and R15 values immediately before an invalid opcode and requires the panic dump to recover both values exactly. The verified Phase 2 implementation preserves frame pointers, walks only the prevalidated owned bootstrap stack (maximum 12 return addresses, monotonically increasing aligned frame links, text-range return targets), and renders a bounded allocation-free panic display using the validated framebuffer. Early faults, double-fault unwind, unknown stack ranges and non-owned page-table roots retain serial-only or unavailable-trace diagnostics as appropriate. The actual fault matrix requires independent QEMU screenshot evidence, not just a success marker. Full unwinding of arbitrary thread/user stacks, symbolisation in-kernel and recovery from corrupt page tables remain out of scope.
 
 ### Test cases
 
@@ -72,6 +72,13 @@ Deliberately trigger:
 - [x] general protection fault.
 
 CI now deliberately exercises invalid opcode (#UD), divide error (#DE), page fault (#PF), general protection (#GP), and the dedicated double-fault/IST path. GitHub Actions run `35346395226` verified all five reach their expected serial panic markers; the page-fault test additionally verifies `CR2=0x00007FFFFFFFF000`, and the invalid-opcode test verifies seeded values at opposite ends of the saved general-purpose register frame.
+
+### Verified Phase 2 acceptance — 20 December 2026
+
+- [Merged PR #39](https://github.com/joshuaparris-max/JoshOS/pull/39), main implementation `e8cbe83dfe8f1449c4f7edfcd61f53c09babdcaa`. The main implementation tree `42220556ca010bb77c4d9c3b263a839222668106` is identical to the tested candidate tree.
+- [Native CI PASS](https://github.com/joshuaparris-max/JoshOS/actions/runs/50589665937); [raw serial logs, five QEMU framebuffer screenshots, symbol tables and hash manifest](https://github.com/joshuaparris-max/JoshOS/actions/runs/50589665937/artifacts/17351540908). All six deliberate faults passed. Four ordinary post-paging faults produced two bounded kernel return addresses and stopped at the synthetic stack terminator. Double-fault and early fault reported unavailable trace without following untrusted stack pointers. Five post-paging cases rendered verified 1280×800 panic screenshots; early fault explicitly skipped graphics. All serial and screenshot hashes independently checked.
+- Host fixtures covered invalid frame links, alignment, bounds, bad return addresses, depth cap, invalid framebuffer metadata and framebuffer canaries. The UD test additionally verified the actual saved RSP against the seeded pre-fault stack register R14. Existing keyboard IRQ, Ring 3 syscall and normal native boot regression tests passed.
+- Scope: bounded groundwork for the owned bootstrap stack, not a general DWARF unwinder or arbitrary process stack walker. Non-owned roots, early faults and unsupported framebuffer mappings retain serial diagnostics. No physical-device recovery or fully corrupted page-table recovery is claimed. No Linux product or firmware code changed.
 
 ---
 

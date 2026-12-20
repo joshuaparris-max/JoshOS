@@ -23,7 +23,7 @@ The ambition is to push the Josh-owned boundary downward over time without compr
 
 ## Progress checklist — all 38 phases
 
-**Evidence checkpoint: 20 December 2026.** **5/38 phases fully checked; 115/465 phase subtasks checked.** These are task counts, not percentages of engineering effort. Phase boxes now close only when every listed required subtask is checked; earlier first-milestone successes remain recorded in their nested tasks (including phases 1 and 11). Checked subtasks retain the detailed roadmap's recorded status or cite verified evidence. Unchecked includes partial, not yet implemented, and not yet reconciled; it does not imply that no code exists. Existing original task IDs are preserved; Pn.xx are stable master checklist references, not new duplicate engineering work. Use the linked source roadmaps for detailed requirements and keep this consolidated checklist reconciled with them. Physical validation is separate from QEMU. Phase 37 is optional. Product and integration gates below are separate and are not included in the phase subtask count.
+**Evidence checkpoint: 20 December 2026.** **6/38 phases fully checked; 118/465 phase subtasks checked.** These are task counts, not percentages of engineering effort. Phase boxes now close only when every listed required subtask is checked; earlier first-milestone successes remain recorded in their nested tasks (including phases 1 and 11). Checked subtasks retain the detailed roadmap's recorded status or cite verified evidence. Unchecked includes partial, not yet implemented, and not yet reconciled; it does not imply that no code exists. Existing original task IDs are preserved; Pn.xx are stable master checklist references, not new duplicate engineering work. Use the linked source roadmaps for detailed requirements and keep this consolidated checklist reconciled with them. Physical validation is separate from QEMU. Phase 37 is optional. Product and integration gates below are separate and are not included in the phase subtask count.
 
 ### Contracts and boot
 
@@ -75,8 +75,8 @@ The ambition is to push the Josh-owned boundary downward over time without compr
 
 ### Native kernel
 
-- [ ] **Phase 2 — Exceptions and fault handling:** GDT, TSS, IDT, page fault, GP fault, double fault. Partial — exception smoke tests pass ([native post-merge CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50580897535)); graphical panic and stack-trace work remain. **Detailed tasks:** [Kernel K1](KERNEL_ROADMAP.md).
-  - **Subtasks: 13/16 checked.** Source: [Kernel roadmap](KERNEL_ROADMAP.md) K1.
+- [x] **Phase 2 — Exceptions and fault handling:** GDT, TSS, IDT, page fault, GP fault, double fault. Verified complete for supported native QEMU paths, including bounded stack traces and graphical panic screenshots. [Full CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50589665937), [diagnostic evidence](https://github.com/joshuaparris-max/JoshOS/actions/runs/50589665937/artifacts/17351540908). **Detailed tasks:** [Kernel K1](KERNEL_ROADMAP.md).
+  - **Subtasks: 16/16 checked.** Source: [Kernel roadmap](KERNEL_ROADMAP.md) K1.
   - [x] **P2.01** — GDT owned by the kernel.
   - [x] **P2.02** — TSS.
   - [x] **P2.03** — IDT.
@@ -85,14 +85,14 @@ The ambition is to push the Josh-owned boundary downward over time without compr
   - [x] **P2.06** — general-protection-fault handler.
   - [x] **P2.07** — double-fault strategy.
   - [x] **P2.08** — register dump.
-  - [ ] **P2.09** — **UN-20261024-152-0059** stack trace groundwork where feasible.
-  - [ ] **P2.10** — **UN-20261024-152-0060** graphical + serial panic path.
+  - [x] **P2.09** — **UN-20261024-152-0059** stack trace groundwork where feasible. — Frame-pointer groundwork: walk only the prevalidated owned bootstrap stack; max 12 frames, aligned monotonic links and executable kernel text return addresses. Invalid bounds, cycles and depth limit verified by host fixtures; four real fault traces passed.
+  - [x] **P2.10** — **UN-20261024-152-0060** graphical + serial panic path. — Serial-first panic path with bounded allocation-free validated framebuffer rendering, recursive-fault guard and bounded UART polling. Five real graphical fault screenshots passed; early-fault path safely skips unavailable graphics.
   - [x] **P2.11** — invalid opcode.
   - [x] **P2.12** — double fault (forced #GP delivery failure).
   - [x] **P2.13** — divide-by-zero.
   - [x] **P2.14** — page fault.
   - [x] **P2.15** — general protection fault.
-  - [ ] **P2.16** — Verify graphical panic and bounded stack-trace output in deliberate fault tests.
+  - [x] **P2.16** — Verify graphical panic and bounded stack-trace output in deliberate fault tests. — Six real QEMU fault cases passed (UD, DE, PF, GP, DF and early UD), including five 1280x800 screenshots checked against actual pixels, four two-frame traces, seeded registers including RSP, exact CR2, and intentional trace skip for early/DF. Normal boot, keyboard and Ring 3 regression passed. [CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50589665937), [raw serial/screens/symbols](https://github.com/joshuaparris-max/JoshOS/actions/runs/50589665937/artifacts/17351540908). Merged implementation tree identical to tested PR tree.
 - [x] **Phase 3 — Physical memory:** Page-frame allocator based on firmware memory map. Allocator and deterministic tests recorded complete in the [kernel roadmap](KERNEL_ROADMAP.md); physical memory compatibility remains separate. **Detailed tasks:** [Kernel K2](KERNEL_ROADMAP.md).
   - **Subtasks: 8/8 checked.** Source: [Kernel roadmap](KERNEL_ROADMAP.md) K2.
   - [x] **P3.01** — reserve kernel image.
