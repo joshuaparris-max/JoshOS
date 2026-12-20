@@ -14,8 +14,13 @@ void serial_init(void) {
 }
 
 static void serial_putc(char c) {
-    while ((inb(COM1 + 5) & 0x20) == 0) { }
-    outb(COM1, (uint8_t)c);
+    /* A missing or failed UART must not trap panic handling forever. */
+    for (unsigned int poll = 0; poll < 100000u; ++poll) {
+        if ((inb(COM1 + 5) & 0x20) != 0) {
+            outb(COM1, (uint8_t)c);
+            return;
+        }
+    }
 }
 
 void serial_write(const char *text) {

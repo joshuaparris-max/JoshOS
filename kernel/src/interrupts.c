@@ -2,6 +2,7 @@
 #include "apic.h"
 #include "gdt.h"
 #include "serial.h"
+#include "panic.h"
 #include <stdint.h>
 
 #define IDT_ENTRIES 256
@@ -72,24 +73,19 @@ static void serial_field(const char *name, uint64_t value) {
     serial_write("\n");
 }
 
-static int exception_has_saved_stack(const exception_frame_t *frame) {
-    return frame->vector == 8 || (frame->cs & 3u) != 0;
-}
-
-static uint64_t interrupted_rsp(const exception_frame_t *frame) {
-    if (exception_has_saved_stack(frame)) {
-        return frame->stack_rsp;
-    }
-
-    /*
-     * Without a CPU stack switch, the address where old RSP would have been
-     * pushed is exactly the interrupted RSP: immediately above RFLAGS.
-     */
-    return (uint64_t)(uintptr_t)&frame->stack_rsp;
-}
+/* In 64-bit mode, the CPU saves SS:RSP even for same-CPL delivery. */
+static volatile int panic_entered;
 
 __attribute__((noreturn)) void exception_dispatch(exception_frame_t *frame) {
     __asm__ volatile ("cli");
+    if (panic_entered) {
+        serial_write("JOSHOS_PANIC_REENTERED\n");
+        halt_forever();
+    }
+    panic_entered = 1;
+    uint64_t cr2 = 0;
+    if (frame->vector == 14)
+        __asm__ volatile ("mov %%cr2, %0" : "=r"(cr2));
 
     serial_write("JOSHOS_PANIC_EXCEPTION\n");
     serial_field("VECTOR", frame->vector);
@@ -106,7 +102,7 @@ __attribute__((noreturn)) void exception_dispatch(exception_frame_t *frame) {
     serial_field("RSI", frame->rsi);
     serial_field("RDI", frame->rdi);
     serial_field("RBP", frame->rbp);
-    serial_field("RSP", interrupted_rsp(frame));
+    serial_field("RSP", frame->stack_rsp);
     serial_field("R8", frame->r8);
     serial_field("R9", frame->r9);
     serial_field("R10", frame->r10);
@@ -116,16 +112,10 @@ __attribute__((noreturn)) void exception_dispatch(exception_frame_t *frame) {
     serial_field("R14", frame->r14);
     serial_field("R15", frame->r15);
 
-    if (exception_has_saved_stack(frame)) {
-        serial_field("SS", frame->stack_ss);
-    }
+    serial_field("SS", frame->stack_ss);
+    if (frame->vector == 14) serial_field("CR2", cr2);
 
-    if (frame->vector == 14) {
-        uint64_t cr2;
-        __asm__ volatile ("mov %%cr2, %0" : "=r"(cr2));
-        serial_field("CR2", cr2);
-    }
-
+    panic_diagnostics(frame, cr2);
     serial_write("JOSHOS_PANIC_HALT\n");
     halt_forever();
 }

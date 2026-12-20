@@ -16,6 +16,8 @@ CFLAGS := \
 	-Werror \
 	-ffreestanding \
 	-fno-builtin \
+	-fno-omit-frame-pointer \
+	-fno-optimize-sibling-calls \
 	-fno-stack-protector \
 	-fno-stack-check \
 	-fno-PIC \
@@ -64,6 +66,7 @@ C_SRC := $(shell find src -type f -name '*.c' | LC_ALL=C sort)
 ASM_SRC := $(shell find src -type f -name '*.S' | LC_ALL=C sort)
 OBJ := $(patsubst %.c,obj/%.o,$(C_SRC)) $(patsubst %.S,obj/%.o,$(ASM_SRC))
 DEPS := $(OBJ:.o=.d)
+HOST_TEST_PANIC := obj-host/test_panic
 HOST_TEST_BOOT := obj-host/test_boot_josh
 HOST_TEST_PMM := obj-host/test_pmm
 HOST_TEST_CPU := obj-host/test_cpu
@@ -81,7 +84,7 @@ HOST_TEST_KEYBOARD := obj-host/test_keyboard_decode
 HOST_TEST_SMP := obj-host/test_smp_topology
 HOST_TEST_STORAGE := obj-host/test_storage
 HOST_TEST_VFS := obj-host/test_vfs
-HOST_TESTS := $(HOST_TEST_BOOT) $(HOST_TEST_PMM) $(HOST_TEST_CPU) $(HOST_TEST_HEAP) $(HOST_TEST_NET) $(HOST_TEST_NETDEV) $(HOST_TEST_SPINLOCK) $(HOST_TEST_ACPI) $(HOST_TEST_APIC_ROUTE) $(HOST_TEST_PCI) $(HOST_TEST_INPUT) $(HOST_TEST_TIMER) $(HOST_TEST_KEYBOARD) $(HOST_TEST_SMP) $(HOST_TEST_STORAGE) $(HOST_TEST_VFS) $(HOST_TEST_USER_ELF)
+HOST_TESTS := $(HOST_TEST_PANIC) $(HOST_TEST_BOOT) $(HOST_TEST_PMM) $(HOST_TEST_CPU) $(HOST_TEST_HEAP) $(HOST_TEST_NET) $(HOST_TEST_NETDEV) $(HOST_TEST_SPINLOCK) $(HOST_TEST_ACPI) $(HOST_TEST_APIC_ROUTE) $(HOST_TEST_PCI) $(HOST_TEST_INPUT) $(HOST_TEST_TIMER) $(HOST_TEST_KEYBOARD) $(HOST_TEST_SMP) $(HOST_TEST_STORAGE) $(HOST_TEST_VFS) $(HOST_TEST_USER_ELF)
 
 .PHONY: all clean distclean host-tests FORCE
 all: bin/$(OUTPUT)
@@ -181,7 +184,12 @@ $(HOST_TEST_USER_ELF): tests/test_user_elf.c src/user_elf.c src/user_elf.h
 	mkdir -p $(dir $@)
 	$(HOSTCC) -std=c11 -O2 -Wall -Wextra -Werror -I src tests/test_user_elf.c src/user_elf.c -o $@
 
+$(HOST_TEST_PANIC): tests/test_panic.c src/panic_trace.c src/panic_screen.c src/panic.h src/gfx.c src/font.c
+	mkdir -p $(dir $@)
+	$(HOSTCC) $(HOST_CFLAGS) -I src tests/test_panic.c src/panic_trace.c src/panic_screen.c src/gfx.c src/font.c -o $@
+
 host-tests: $(HOST_TESTS)
+	$(HOST_TEST_PANIC)
 	$(HOST_TEST_BOOT)
 	$(HOST_TEST_PMM)
 	$(HOST_TEST_CPU)

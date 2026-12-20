@@ -17,6 +17,7 @@
 #include "net.h"
 #include "pmm.h"
 #include "paging.h"
+#include "panic.h"
 #include "pci.h"
 #include "serial.h"
 #include "scheduler.h"
@@ -31,6 +32,85 @@ static void halt_forever(void) {
     for (;;) __asm__ volatile ("hlt");
 }
 
+#if defined(JOSHOS_FAULT_TEST_UD2) || defined(JOSHOS_FAULT_TEST_DIVIDE) || defined(JOSHOS_FAULT_TEST_PAGE) || defined(JOSHOS_FAULT_TEST_GP) || defined(JOSHOS_FAULT_TEST_DOUBLE_FAULT)
+static __attribute__((noinline)) void deliberate_fault(void) {
+#ifdef JOSHOS_FAULT_TEST_UD2
+    serial_write("JOSHOS_FAULT_TEST_UD2\n");
+    __asm__ volatile (
+        "mov %%rsp, %%r14\n\t"
+        "movabs $0x1122334455667788, %%rax\n\t"
+        "movabs $0x8877665544332211, %%r15\n\t"
+        "ud2"
+        :
+        :
+        : "rax", "r14", "r15", "memory"
+    );
+    halt_forever();
+#endif
+
+#ifdef JOSHOS_FAULT_TEST_DIVIDE
+    serial_write("JOSHOS_FAULT_TEST_DIVIDE\n");
+    __asm__ volatile (
+        "mov $1, %%eax\n\t"
+        "xor %%edx, %%edx\n\t"
+        "xor %%ecx, %%ecx\n\t"
+        "div %%ecx"
+        :
+        :
+        : "rax", "rcx", "rdx", "memory"
+    );
+    serial_write("JOSHOS_ERROR_DIVIDE_TEST_RETURNED\n");
+    halt_forever();
+#endif
+
+#ifdef JOSHOS_FAULT_TEST_PAGE
+    serial_write("JOSHOS_FAULT_TEST_PAGE\n");
+    __asm__ volatile (
+        "movabs $0x00007ffffffff000, %%rax\n\t"
+        "movq $0x1, (%%rax)"
+        :
+        :
+        : "rax", "memory"
+    );
+    serial_write("JOSHOS_ERROR_PAGE_TEST_RETURNED\n");
+    halt_forever();
+#endif
+
+#ifdef JOSHOS_FAULT_TEST_GP
+    serial_write("JOSHOS_FAULT_TEST_GP\n");
+    __asm__ volatile (
+        "movw $0xffff, %%ax\n\t"
+        "movw %%ax, %%ds"
+        :
+        :
+        : "rax", "memory"
+    );
+    serial_write("JOSHOS_ERROR_GP_TEST_RETURNED\n");
+    halt_forever();
+#endif
+
+#ifdef JOSHOS_FAULT_TEST_DOUBLE_FAULT
+    serial_write("JOSHOS_FAULT_TEST_DOUBLE_FAULT\n");
+    interrupts_arm_double_fault_test();
+    __asm__ volatile (
+        "movw $0xffff, %%ax\n\t"
+        "movw %%ax, %%ds"
+        :
+        :
+        : "rax", "memory"
+    );
+    serial_write("JOSHOS_ERROR_DOUBLE_FAULT_TEST_RETURNED\n");
+    halt_forever();
+#endif
+
+}
+
+static __attribute__((noinline)) void fault_test_caller(void) {
+    deliberate_fault();
+    __asm__ volatile ("" ::: "memory");
+}
+#endif
+
 static __attribute__((noreturn)) void kernel_after_paging(void) {
     if ((cpu_read_cr3() & UINT64_C(0x000ffffffffff000)) !=
         paging_current_root()) {
@@ -44,6 +124,11 @@ static __attribute__((noreturn)) void kernel_after_paging(void) {
         halt_forever();
     }
     serial_write("JOSHOS_PAGING_PERMISSIONS_OK\n");
+    panic_prepare(&boot_context);
+
+#if defined(JOSHOS_FAULT_TEST_UD2) || defined(JOSHOS_FAULT_TEST_DIVIDE) || defined(JOSHOS_FAULT_TEST_PAGE) || defined(JOSHOS_FAULT_TEST_GP) || defined(JOSHOS_FAULT_TEST_DOUBLE_FAULT)
+    fault_test_caller();
+#endif
 
     scheduler_init();
     if (!scheduler_self_test()) {
@@ -265,71 +350,9 @@ void kmain(uint64_t loader_magic1, uint64_t loader_magic2, const void *loader_pa
     interrupts_init();
     serial_write("JOSHOS_IDT_OK\n");
 
-#ifdef JOSHOS_FAULT_TEST_UD2
-    serial_write("JOSHOS_FAULT_TEST_UD2\n");
-    __asm__ volatile (
-        "movabs $0x1122334455667788, %%rax\n\t"
-        "movabs $0x8877665544332211, %%r15\n\t"
-        "ud2"
-        :
-        :
-        : "rax", "r15", "memory"
-    );
-#endif
-
-#ifdef JOSHOS_FAULT_TEST_DIVIDE
-    serial_write("JOSHOS_FAULT_TEST_DIVIDE\n");
-    __asm__ volatile (
-        "mov $1, %%eax\n\t"
-        "xor %%edx, %%edx\n\t"
-        "xor %%ecx, %%ecx\n\t"
-        "div %%ecx"
-        :
-        :
-        : "rax", "rcx", "rdx", "memory"
-    );
-    serial_write("JOSHOS_ERROR_DIVIDE_TEST_RETURNED\n");
-    halt_forever();
-#endif
-
-#ifdef JOSHOS_FAULT_TEST_PAGE
-    serial_write("JOSHOS_FAULT_TEST_PAGE\n");
-    __asm__ volatile (
-        "movabs $0x00007ffffffff000, %%rax\n\t"
-        "movq $0x1, (%%rax)"
-        :
-        :
-        : "rax", "memory"
-    );
-    serial_write("JOSHOS_ERROR_PAGE_TEST_RETURNED\n");
-    halt_forever();
-#endif
-
-#ifdef JOSHOS_FAULT_TEST_GP
-    serial_write("JOSHOS_FAULT_TEST_GP\n");
-    __asm__ volatile (
-        "movw $0xffff, %%ax\n\t"
-        "movw %%ax, %%ds"
-        :
-        :
-        : "rax", "memory"
-    );
-    serial_write("JOSHOS_ERROR_GP_TEST_RETURNED\n");
-    halt_forever();
-#endif
-
-#ifdef JOSHOS_FAULT_TEST_DOUBLE_FAULT
-    serial_write("JOSHOS_FAULT_TEST_DOUBLE_FAULT\n");
-    interrupts_arm_double_fault_test();
-    __asm__ volatile (
-        "movw $0xffff, %%ax\n\t"
-        "movw %%ax, %%ds"
-        :
-        :
-        : "rax", "memory"
-    );
-    serial_write("JOSHOS_ERROR_DOUBLE_FAULT_TEST_RETURNED\n");
-    halt_forever();
+#ifdef JOSHOS_FAULT_TEST_EARLY
+    serial_write("JOSHOS_FAULT_TEST_EARLY\n");
+    __asm__ volatile ("ud2");
 #endif
 
     boot_status_t status = boot_context_init(&boot_context, loader_magic1, loader_magic2, loader_payload);
