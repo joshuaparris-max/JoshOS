@@ -189,14 +189,16 @@ GitHub Actions run `35407321192` required `JOSHOS_SMP_MULTICPU_OK`, `JOSHOS_PERC
 
 ## K7 — Device discovery and driver framework
 
-- [x] **UN-20261024-152-0177** PCI/PCIe enumeration — [native PCI CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50598077646);
-- [x] **UN-20261024-152-0178** BAR parsing — BAR-decode tests in the same run;
-- [ ] **UN-20261024-152-0179** MMIO/PIO resource model;
-- [x] **UN-20261024-152-0180** device/driver matching — e1000/AHCI PCI matching in [native storage CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50598323835);
-- [ ] **UN-20261024-152-0181** structured device tree/inventory exposed to userspace later;
-- [ ] **UN-20261024-152-0182** clear ownership/lifetime rules.
+See the [authoritative Phase 8 checklist](FULL_STACK_PROGRAMMING_PLAN.md#master-checklist) for live task states and the [PCI device model contract](PCI_DEVICE_MODEL.md) for ABI, resource and ownership boundaries.
 
-Evidence: enumeration, BAR parsing and matching are covered by the native PCI build and the e1000/AHCI QEMU tests. The full resource model, userspace inventory and ownership rules remain.
+- **UN-20261024-152-0177** PCI/PCIe enumeration; native segment-0 BDF inventory.
+- **UN-20261024-152-0178** BAR parsing; 32-/64-bit continuation and PIO validation.
+- **UN-20261024-152-0179** MMIO/PIO resource model; typed bounded apertures, overlap checks and verified configuration restoration.
+- **UN-20261024-152-0180** device/driver matching; existing AHCI and e1000 class/ID matching.
+- **UN-20261024-152-0181** structured device inventory; capability-scoped 24-byte Ring 3 records and validated copy-out.
+- **UN-20261024-152-0182** clear ownership/lifetime rules; exclusive boot-BSP claim, quarantine on failed restoration and immutable boot-lifetime reservations.
+
+Evidence: [PR #92](https://github.com/joshuaparris-max/JoshOS/pull/92), [PR #94](https://github.com/joshuaparris-max/JoshOS/pull/94) and [native CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50686619424). The full suite passed including the four QEMU device configurations, host BAR/range tests, granted/denied userspace inventory, storage, networking and persistence. The scope is boot-time device ownership, not hotplug, unknown firmware BAR sizing, bridge-window assignment, ECAM, IOMMU or physical hardware certification. The separate NVMe driver lane must adopt the same claim contract when integrated.
 
 First drivers should be chosen for testability and usefulness, not novelty.
 
