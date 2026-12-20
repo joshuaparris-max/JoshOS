@@ -34,7 +34,7 @@ jobs:
         with:
           repository: Parris-Tech-Services/JoshBIOS
           # Coordinated Phase 0 producer revision; switch to main after its verified merge.
-          ref: 2bd7395ff464dc75938eaa26eb0962c4842ba01f
+          ref: 4684f9fee028d718da202e9c4be08df7f02b05e9
           path: abi-producer
           persist-credentials: false
       - name: Install toolchain and VM dependencies

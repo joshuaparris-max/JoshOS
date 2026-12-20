@@ -94,9 +94,9 @@ FORCE:
 
 obj/build_identity.h: FORCE
 	mkdir -p obj
-	@set -e; revision=$(git rev-parse --verify HEAD 2>/dev/null || printf unknown); \
-	  if ! git diff --quiet HEAD -- 2>/dev/null; then revision="$revision-dirty"; fi; \
-	  printf '#define JOSH_SOURCE_REVISION "%s"\n' "$revision" > $@.tmp; \
+	@set -e; revision=$$(git rev-parse --verify HEAD 2>/dev/null || printf unknown); \
+	  if ! git diff --quiet HEAD -- 2>/dev/null; then revision="$$revision-dirty"; fi; \
+	  printf '#define JOSH_SOURCE_REVISION "%s"\n' "$$revision" > $@.tmp; \
 	  if ! cmp -s $@.tmp $@; then mv $@.tmp $@; else rm -f $@.tmp; fi
 
 obj/src/main.o obj/src/userspace.o: obj/build_identity.h
