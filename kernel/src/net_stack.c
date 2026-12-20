@@ -17,6 +17,9 @@ static arp_entry_t arp_cache[JOSH_NET_ARP_CACHE_SIZE];
 static uint8_t transmit_frame[JOSH_NET_MAX_FRAME];
 static uint8_t icmp_send_buffer[JOSH_NET_MAX_FRAME];
 static uint8_t icmp_reply_buffer[JOSH_NET_MAX_FRAME];
+static uint8_t udp_send_buffer[JOSH_NET_MAX_FRAME];
+static net_stack_udp_receiver_fn udp_receiver;
+static void *udp_receiver_context;
 static uint16_t ip_identification;
 static int icmp_request_pending;
 static int icmp_reply_seen;
@@ -107,7 +110,7 @@ static net_stack_status_t send_ethernet(const uint8_t destination[6],
                                         uint16_t ethertype,
                                         const void *payload,
                                         size_t length) {
-    if (!interface.configured) return NET_STACK_NOT_CONFIGURED;
+    if (!interface.link_configured) return NET_STACK_NOT_CONFIGURED;
     if (!destination || (!payload && length != 0)) return NET_STACK_BAD_ARGUMENT;
     if (length > sizeof(transmit_frame) - 14u) return NET_STACK_BAD_ARGUMENT;
 
@@ -230,6 +233,56 @@ static net_stack_status_t send_ipv4(const uint8_t destination[4],
                          transmit_frame + 14u, packet_length);
 }
 
+net_stack_status_t net_stack_send_udp_broadcast(
+    const uint8_t source_ip[4],
+    uint16_t source_port,
+    uint16_t destination_port,
+    const void *payload,
+    size_t length) {
+    if (!source_ip || (!payload && length != 0)) {
+        return NET_STACK_BAD_ARGUMENT;
+    }
+    if (!interface.link_configured) return NET_STACK_NOT_CONFIGURED;
+
+    static const uint8_t broadcast_ip[4] = {255, 255, 255, 255};
+    static const uint8_t broadcast_mac[6] = {
+        0xff, 0xff, 0xff, 0xff, 0xff, 0xff
+    };
+    size_t segment_length = josh_udp_build_ipv4(
+        udp_send_buffer, sizeof(udp_send_buffer), source_ip, broadcast_ip,
+        source_port, destination_port, payload, length);
+    if (segment_length == 0) return NET_STACK_BAD_ARGUMENT;
+
+    size_t packet_length = josh_ipv4_build(
+        transmit_frame + 14u, sizeof(transmit_frame) - 14u,
+        JOSH_NET_IP_UDP, 64, ip_identification++, source_ip, broadcast_ip,
+        udp_send_buffer, segment_length);
+    if (packet_length == 0) return NET_STACK_BAD_ARGUMENT;
+
+    return send_ethernet(broadcast_mac, JOSH_NET_ETHERTYPE_IPV4,
+                         transmit_frame + 14u, packet_length);
+}
+
+net_stack_status_t net_stack_send_udp(
+    const uint8_t destination_ip[4],
+    uint16_t source_port,
+    uint16_t destination_port,
+    const void *payload,
+    size_t length) {
+    if (!destination_ip || (!payload && length != 0)) {
+        return NET_STACK_BAD_ARGUMENT;
+    }
+    if (!interface.configured) return NET_STACK_NOT_CONFIGURED;
+
+    size_t segment_length = josh_udp_build_ipv4(
+        udp_send_buffer, sizeof(udp_send_buffer), interface.ip, destination_ip,
+        source_port, destination_port, payload, length);
+    if (segment_length == 0) return NET_STACK_BAD_ARGUMENT;
+
+    return send_ipv4(destination_ip, JOSH_NET_IP_UDP,
+                     udp_send_buffer, segment_length);
+}
+
 static void handle_arp(const josh_eth_frame_t *frame) {
     josh_arp_packet_t arp;
     if (josh_arp_parse(frame->payload, frame->payload_length, &arp) !=
@@ -257,6 +310,23 @@ static void handle_ipv4(const josh_eth_frame_t *frame) {
         JOSH_NET_OK) {
         return;
     }
+
+    if (packet.protocol == JOSH_NET_IP_UDP) {
+        josh_udp_packet_t udp;
+        if (josh_udp_parse(packet.payload, packet.payload_length, &udp) !=
+            JOSH_NET_OK) {
+            return;
+        }
+        if (udp_receiver) {
+            udp_receiver(
+                packet.source, packet.destination,
+                udp.source_port, udp.destination_port,
+                udp.payload, udp.payload_length, udp_receiver_context);
+        }
+        return;
+    }
+
+    if (!interface.configured) return;
     if (!bytes_equal(packet.destination, interface.ip, 4)) return;
     if (mac_valid(frame->source)) arp_learn(packet.source, frame->source);
     if (packet.protocol != JOSH_NET_IP_ICMP ||
@@ -292,7 +362,7 @@ static void net_stack_receive(uint32_t device_id,
                               size_t length,
                               void *context) {
     (void)context;
-    if (!interface.configured || device_id != interface.device_id) return;
+    if (!interface.link_configured || device_id != interface.device_id) return;
 
     josh_eth_frame_t ethernet;
     if (josh_eth_parse(frame, length, &ethernet) != JOSH_NET_OK) return;
@@ -310,12 +380,32 @@ void net_stack_init(void) {
     zero_bytes(transmit_frame, sizeof(transmit_frame));
     zero_bytes(icmp_send_buffer, sizeof(icmp_send_buffer));
     zero_bytes(icmp_reply_buffer, sizeof(icmp_reply_buffer));
+    zero_bytes(udp_send_buffer, sizeof(udp_send_buffer));
     ip_identification = 0;
     icmp_request_pending = 0;
     icmp_reply_seen = 0;
     icmp_request_id = 0;
     icmp_request_sequence = 0;
+    udp_receiver = 0;
+    udp_receiver_context = 0;
     net_set_receiver(0, 0);
+}
+
+net_stack_status_t net_stack_configure_link(
+    uint32_t device_id,
+    const uint8_t mac[6]) {
+    if (!mac || !mac_valid(mac)) return NET_STACK_BAD_ARGUMENT;
+
+    zero_bytes(&interface, sizeof(interface));
+    zero_bytes(arp_cache, sizeof(arp_cache));
+    copy_bytes(interface.mac, mac, 6);
+    interface.device_id = device_id;
+    interface.link_configured = 1;
+    ip_identification = 0;
+    icmp_request_pending = 0;
+    icmp_reply_seen = 0;
+    net_set_receiver(net_stack_receive, 0);
+    return NET_STACK_OK;
 }
 
 net_stack_status_t net_stack_configure(
@@ -338,11 +428,31 @@ net_stack_status_t net_stack_configure(
     copy_bytes(interface.gateway, gateway, 4);
     interface.device_id = device_id;
     interface.configured = 1;
+    interface.link_configured = 1;
     ip_identification = 0;
     icmp_request_pending = 0;
     icmp_reply_seen = 0;
     net_set_receiver(net_stack_receive, 0);
     return NET_STACK_OK;
+}
+
+net_stack_status_t net_stack_clear_ipv4(void) {
+    if (!interface.link_configured) return NET_STACK_NOT_CONFIGURED;
+
+    zero_bytes(interface.ip, sizeof(interface.ip));
+    zero_bytes(interface.netmask, sizeof(interface.netmask));
+    zero_bytes(interface.gateway, sizeof(interface.gateway));
+    interface.configured = 0;
+    zero_bytes(arp_cache, sizeof(arp_cache));
+    icmp_request_pending = 0;
+    icmp_reply_seen = 0;
+    return NET_STACK_OK;
+}
+
+void net_stack_set_udp_receiver(net_stack_udp_receiver_fn receiver,
+                                void *context) {
+    udp_receiver = receiver;
+    udp_receiver_context = context;
 }
 
 const net_interface_t *net_stack_interface(void) {

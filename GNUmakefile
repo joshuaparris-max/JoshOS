@@ -138,11 +138,14 @@ network-smoke: limine-binary/limine kernel/.deps-obtained limine.conf
 		-nic user,model=e1000 -display none -serial stdio -no-reboot > net-boot.log 2>&1
 	cat net-boot.log
 	grep -q JOSHOS_E1000_OK net-boot.log
+	grep -q JOSHOS_NET_DHCP_OK net-boot.log
+	grep -q 'JOSHOS_NET_LEASE=10\.0\.2\.' net-boot.log
+	grep -q 'JOSHOS_NET_GATEWAY=10\.0\.2\.' net-boot.log
 	grep -q JOSHOS_NET_INTERFACE_OK net-boot.log
 	grep -q JOSHOS_NET_ARP_OK net-boot.log
 	grep -q JOSHOS_NET_ICMP_OK net-boot.log
 	grep -q JOSHOS_BOOT_OK net-boot.log
-	@echo "Josh OS ARP/ICMP network smoke test passed."
+	@echo "Josh OS DHCP/ARP/ICMP network smoke test passed."
 	$(MAKE) -C kernel clean
 	rm -f net-boot.log $(NET_TEST_IMAGE).iso
 
