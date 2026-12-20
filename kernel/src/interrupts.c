@@ -195,7 +195,7 @@ void interrupt_dispatch(uint64_t vector, uint64_t interrupted_cs) {
         apic_eoi();
     }
     if (vector == 32u || vector == 33u || vector == 44u)
-        scheduler_input_irq();
+        scheduler_notify_events();
     /* Only preempt audited userspace on the BSP, after acknowledging PIT.
      * Kernel IRQ frames never enter the scheduler through this path. */
     if (vector == 32u && (interrupted_cs & 3u) == 3u)
