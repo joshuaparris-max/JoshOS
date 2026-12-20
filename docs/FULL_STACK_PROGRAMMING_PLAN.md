@@ -1026,3 +1026,7 @@ Follow the progress checklist above and the detailed roadmaps; do not repeat alr
 
 ## Cross-portfolio reuse constraint (2026-12-20)
 Consult [PORTFOLIO_INTEGRATION.md](product/PORTFOLIO_INTEGRATION.md) before selecting a new implementation task. Preserve existing phase/UN IDs and evidence; product PORT/HW/UX/SIG work is tracked separately and does not alter the native denominator. Use existing build coordination and verification contracts where supported; native kernel drivers/services still require native implementations and evidence. Run portfolio capability review and Linux-backed hardware recovery alongside independent native tasks. No new completion is asserted by this documentation update.
+
+## Product ISO preinstallation requirement (separate from native phase counts)
+
+[COL-01–07](product/ROADMAP.md#josh-collection--default-preinstalled-home-built-software-and-games-port-0506) extends PORT-05/06: every product ISO includes the maximum safe verified offline subset of the owner's existing software and games, with real launcher entries and an inventory. Cloud-only applications are labelled; native ports follow runtime capability and are not counted as complete merely because the product ISO ships them.

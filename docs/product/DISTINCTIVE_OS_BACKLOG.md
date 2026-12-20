@@ -61,3 +61,7 @@ North star: a computer you can understand, trust, explore and make your own. Lin
 
 ## Portfolio reuse prerequisites (2026-12-20)
 See [portfolio integration and evidence map](PORTFOLIO_INTEGRATION.md) for PORT-01–07 and exact existing-project links. HW-01/02/04/05 should evaluate the existing FedoraCrashDoctor generic collector before building another one; HW-10/11 should use ForgeGrid and AgentWitness where authorised. UX-02/03/04/08 and SIG-03/07 consume canonical JoshHub/JoshMemory stable registry IDs, not a new portal. SIG-05 evaluates AppFactory and JoshPlatform; UX-01/04/07 uses AntiSlop as a supplementary review; SIG-02/06 evaluates Repository Town creative interaction patterns; UX-06/SIG-04 reuse AutoPatch/Transfer verification concepts, not platform-specific binaries. ParrisScan is already integrated; extend its tests rather than replace it. SIG-08 requires resolving the actual local inference service (the registry-linked llm repo is an arena). All reuse is subject to licence, platform, privacy, source and runtime verification. PORT work is separate from native completion and runs alongside P0.
+
+## Preinstalled collection (UX-08, SIG-06, PORT-05/06)
+
+Make original apps and games immediately discoverable in Play/Create/Learn/Work through the standard desktop launcher. The [COL-01–07 product checklist](ROADMAP.md#josh-collection--default-preinstalled-home-built-software-and-games-port-0506) owns packaging, privacy and verification; do not duplicate tasks here. No empty launcher pretending to be an installed app.
