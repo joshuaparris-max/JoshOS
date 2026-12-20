@@ -37,6 +37,10 @@ for mode in bios uefi; do
   stop
   tail -c 3500 "$log"
   cat "out/qemu-$mode.log"
+  if grep -Fq JOSHOS_FAIL "$log"; then
+    echo "Desktop acceptance reported failure on $mode" >&2
+    exit 1
+  fi
   for marker in JOSHOS_WAYLAND_TERMINAL_READY JOSHOS_HTTPS_READY "JOSHOS_FIREFOX_$expected"; do
     grep -Fxq "$marker" <(tr -d '\r' < "$log") || { echo "missing $marker on $mode"; exit 1; }
   done

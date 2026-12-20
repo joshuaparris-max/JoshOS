@@ -32,7 +32,8 @@ permissions:
 
 concurrency:
   group: josh-os-product-iso-${{ github.ref }}
-  cancel-in-progress: true
+  # Keep an already-built ISO and its evidence; GitHub retains only the newest pending run.
+  cancel-in-progress: false
 
 jobs:
   build-iso:

@@ -12,6 +12,7 @@ SPEC.loader.exec_module(MODULE)
 PROFILE = """airootfs_image_type="squashfs"
 airootfs_image_tool_options=('-comp' 'xz' '-Xbcj' 'x86' '-b' '1M')
 """
+INITRAMFS = 'HOOKS=(base udev)\nCOMPRESSION="xz"\nCOMPRESSION_OPTIONS=(-9e)\n'
 PACMAN = """[options]
 ParallelDownloads = 5
 SigLevel = Required DatabaseOptional
@@ -25,6 +26,9 @@ class ProfileTests(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory()
         self.addCleanup(self.directory.cleanup)
         self.profile = Path(self.directory.name)
+        self.initramfs = self.profile / "airootfs/etc/mkinitcpio.conf.d/archiso.conf"
+        self.initramfs.parent.mkdir(parents=True)
+        self.initramfs.write_text(INITRAMFS)
         (self.profile / "profiledef.sh").write_text(PROFILE)
         (self.profile / "pacman.conf").write_text(PACMAN)
 
@@ -32,6 +36,7 @@ class ProfileTests(unittest.TestCase):
         MODULE.configure(self.profile, "fast", 8)
         output = (self.profile / "profiledef.sh").read_text()
         self.assertIn("'-comp' 'zstd' '-Xcompression-level' '3' '-b' '1M'", output)
+        self.assertEqual(self.initramfs.read_text(), INITRAMFS.replace('"xz"', '"zstd"').replace('-9e', '-3 -T0'))
         config = (self.profile / "pacman.conf").read_text()
         self.assertEqual(config, PACMAN.replace("ParallelDownloads = 5", "ParallelDownloads = 8"))
         MODULE.configure(self.profile, "fast", 8)
@@ -41,6 +46,7 @@ class ProfileTests(unittest.TestCase):
     def test_compact_preserves_upstream_compression(self):
         MODULE.configure(self.profile, "compact", 5)
         self.assertEqual((self.profile / "profiledef.sh").read_text(), PROFILE)
+        self.assertEqual(self.initramfs.read_text(), INITRAMFS)
 
     def test_missing_download_setting(self):
         (self.profile / "pacman.conf").write_text(PACMAN.replace("ParallelDownloads = 5\n", ""))
@@ -53,6 +59,7 @@ class ProfileTests(unittest.TestCase):
                 MODULE.configure(self.profile, compression, downloads)
         self.assertEqual((self.profile / "profiledef.sh").read_text(), PROFILE)
         self.assertEqual((self.profile / "pacman.conf").read_text(), PACMAN)
+        self.assertEqual(self.initramfs.read_text(), INITRAMFS)
 
 
 if __name__ == "__main__":
