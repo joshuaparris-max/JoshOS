@@ -329,9 +329,10 @@ async function main() {
       const tests = APPLICATIONS[app.id] || GENERIC;
       const expression = tests[phase] || GENERIC[phase];
       console.log(`JOSHOS_OFFLINE_APP_CHECK ${app.id} ${phase}`);
+      const query = app.id === 'parris-tech-services-lantern-road' ? '?e2e=1' : '';
       await bidi.send('browsingContext.navigate', {
         context,
-        url: `http://127.0.0.1:${app.port}/`,
+        url: `http://127.0.0.1:${app.port}/${query}`,
         wait: 'complete',
       }, 45000);
       const result = await bidi.send('script.evaluate', {
