@@ -14,11 +14,13 @@ REBOOT_IMAGE := JoshOS-reboot-test-x86_64
 STORAGE_TEST_IMAGE := JoshOS-storage-test-x86_64
 STORAGE_TEST_DISK := storage-test.img
 NET_TEST_IMAGE := JoshOS-network-test-x86_64
+PERSISTENCE_TEST_IMAGE := JoshOS-persistence-test-x86_64
+PERSISTENCE_TEST_DISK := persistence-test.img
 LIMINE_VERSION := 12.9.0
 LIMINE_SHA256 := 84059c93b4ea03994af6d614654c7095291388850ea7b258d64f9263abde5557
 LIMINE_URL := https://github.com/Limine-Bootloader/Limine/releases/download/v$(LIMINE_VERSION)/limine-binary.tar.gz
 
-.PHONY: all kernel host-tests run smoke storage-smoke network-smoke keyboard-smoke input-smoke fault-smoke ring3-smoke ring3-input-smoke power-smoke clean distclean
+.PHONY: all kernel host-tests run smoke storage-smoke network-smoke persistence-smoke keyboard-smoke input-smoke fault-smoke ring3-smoke ring3-input-smoke power-smoke clean distclean
 all: $(IMAGE).iso
 
 limine-binary.tar.gz:
@@ -140,6 +142,16 @@ network-smoke: limine-binary/limine kernel/.deps-obtained limine.conf
 	$(MAKE) -C kernel clean
 	rm -f net-boot.log $(NET_TEST_IMAGE).iso
 
+persistence-smoke: limine-binary/limine kernel/.deps-obtained limine.conf
+	$(MAKE) -C kernel clean
+	python3 kernel/tests/make_storage_image.py $(PERSISTENCE_TEST_DISK)
+	$(MAKE) IMAGE=$(PERSISTENCE_TEST_IMAGE) EXTRA_CPPFLAGS=-DJOSHOS_PERSISTENCE_TEST $(PERSISTENCE_TEST_IMAGE).iso
+	rm -f persistence-boot.log
+	python3 kernel/tests/qemu_persistence_smoke.py $(PERSISTENCE_TEST_IMAGE).iso $(PERSISTENCE_TEST_DISK)
+	@echo "Josh OS two-boot persistent storage smoke test passed."
+	$(MAKE) -C kernel clean
+	rm -f persistence-boot.log $(PERSISTENCE_TEST_IMAGE).iso $(PERSISTENCE_TEST_DISK)
+
 keyboard-smoke: $(IMAGE).iso
 	python3 kernel/tests/qemu_keyboard_smoke.py $(IMAGE).iso
 
@@ -215,8 +227,8 @@ power-smoke: limine-binary/limine kernel/.deps-obtained limine.conf
 
 clean:
 	$(MAKE) -C kernel clean
-	rm -rf iso_root boot.log storage-boot.log net-boot.log $(STORAGE_TEST_DISK) keyboard-smoke.log keyboard-smoke.monitor input-smoke.log input-smoke.monitor fault-boot.log divide-fault-boot.log page-fault-boot.log gp-fault-boot.log double-fault-boot.log ring3-boot.log ring3-input-boot.log power-smoke-*.log $(IMAGE).iso $(STORAGE_TEST_IMAGE).iso $(NET_TEST_IMAGE).iso $(FAULT_IMAGE).iso $(DIVIDE_FAULT_IMAGE).iso $(PAGE_FAULT_IMAGE).iso $(GP_FAULT_IMAGE).iso $(DOUBLE_FAULT_IMAGE).iso $(RING3_IMAGE).iso $(RING3_INPUT_IMAGE).iso $(POWEROFF_IMAGE).iso $(REBOOT_IMAGE).iso
+	rm -rf iso_root boot.log storage-boot.log persistence-boot.log net-boot.log $(STORAGE_TEST_DISK) $(PERSISTENCE_TEST_DISK) keyboard-smoke.log keyboard-smoke.monitor input-smoke.log input-smoke.monitor fault-boot.log divide-fault-boot.log page-fault-boot.log gp-fault-boot.log double-fault-boot.log ring3-boot.log ring3-input-boot.log power-smoke-*.log $(IMAGE).iso $(STORAGE_TEST_IMAGE).iso $(NET_TEST_IMAGE).iso $(PERSISTENCE_TEST_IMAGE).iso $(FAULT_IMAGE).iso $(DIVIDE_FAULT_IMAGE).iso $(PAGE_FAULT_IMAGE).iso $(GP_FAULT_IMAGE).iso $(DOUBLE_FAULT_IMAGE).iso $(RING3_IMAGE).iso $(RING3_INPUT_IMAGE).iso $(POWEROFF_IMAGE).iso $(REBOOT_IMAGE).iso
 
 distclean:
 	$(MAKE) -C kernel distclean
-	rm -rf iso_root boot.log storage-boot.log net-boot.log $(STORAGE_TEST_DISK) input-smoke.log input-smoke.monitor fault-boot.log divide-fault-boot.log page-fault-boot.log gp-fault-boot.log double-fault-boot.log ring3-boot.log ring3-input-boot.log power-smoke-*.log $(IMAGE).iso $(STORAGE_TEST_IMAGE).iso $(NET_TEST_IMAGE).iso $(FAULT_IMAGE).iso $(DIVIDE_FAULT_IMAGE).iso $(PAGE_FAULT_IMAGE).iso $(GP_FAULT_IMAGE).iso $(DOUBLE_FAULT_IMAGE).iso limine-binary limine-binary.tar.gz
+	rm -rf iso_root boot.log storage-boot.log persistence-boot.log net-boot.log $(STORAGE_TEST_DISK) $(PERSISTENCE_TEST_DISK) input-smoke.log input-smoke.monitor fault-boot.log divide-fault-boot.log page-fault-boot.log gp-fault-boot.log double-fault-boot.log ring3-boot.log ring3-input-boot.log power-smoke-*.log $(IMAGE).iso $(STORAGE_TEST_IMAGE).iso $(NET_TEST_IMAGE).iso $(PERSISTENCE_TEST_IMAGE).iso $(FAULT_IMAGE).iso $(DIVIDE_FAULT_IMAGE).iso $(PAGE_FAULT_IMAGE).iso $(GP_FAULT_IMAGE).iso $(DOUBLE_FAULT_IMAGE).iso limine-binary limine-binary.tar.gz
