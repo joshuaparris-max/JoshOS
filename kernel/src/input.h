@@ -42,6 +42,7 @@ typedef struct {
 void input_reset(void);
 int input_push_isr(const input_event_t *event);
 int input_pop(input_event_t *event);
+int input_pending(void);
 uint64_t input_pop_batch(input_event_t *events, uint64_t capacity);
 uint64_t input_dropped_events(void);
 
