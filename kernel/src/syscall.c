@@ -3,6 +3,7 @@
 #include "paging.h"
 #include "user_copy.h"
 #include "process.h"
+#include "pci.h"
 #include "scheduler.h"
 #include "serial.h"
 #include "native_session.h"
@@ -193,11 +194,28 @@ void syscall_dispatch(syscall_frame_t *frame) {
                 input_dropped_events() : JOSH_SYS_ERROR;
             return;
 
+        case JOSH_SYS_PCI_COUNT:
+            frame->rax = process_current_has_right(HANDLE_PCI_INVENTORY, HANDLE_QUERY)
+                && !pci_inventory_truncated() ? pci_device_count() : JOSH_SYS_ERROR;
+            return;
+        case JOSH_SYS_PCI_READ: {
+            pci_inventory_record_t record;
+            if (!process_current_has_right(HANDLE_PCI_INVENTORY, HANDLE_QUERY) ||
+                pci_inventory_truncated() || frame->rdi >= pci_device_count() ||
+                !pci_inventory_read((uint32_t)frame->rdi, &record) ||
+                !user_copy_to(frame->rsi, &record, sizeof(record))) {
+                frame->rax = JOSH_SYS_ERROR;
+                return;
+            }
+            frame->rax = sizeof(record);
+            return;
+        }
+
         case JOSH_SYS_ABI:
             frame->rax = (JOSH_SYSCALL_ABI_MAJOR << 16u) | JOSH_SYSCALL_ABI_MINOR;
             return;
         case JOSH_SYS_HANDLE_GET: {
-            if (frame->rdi < HANDLE_CONSOLE || frame->rdi > HANDLE_PROGRAM ||
+            if (frame->rdi < HANDLE_CONSOLE || frame->rdi == HANDLE_PCI_INVENTORY || frame->rdi > HANDLE_PROGRAM ||
                 !frame->rsi || frame->rsi > 15u) { frame->rax = JOSH_ERR_INVALID; return; }
             uint64_t token = process_current_handle((handle_kind_t)frame->rdi, (uint32_t)frame->rsi);
             frame->rax = token ? token : (uint64_t)JOSH_ERR_DENIED;
