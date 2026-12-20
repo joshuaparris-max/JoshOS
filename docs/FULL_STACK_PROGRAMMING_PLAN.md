@@ -21,6 +21,90 @@ The ambition is to push the Josh-owned boundary downward over time without compr
 
 ---
 
+## Progress checklist — all 38 phases
+
+**Evidence checkpoint: 20 December 2026.** 5/38 phase milestones checked (not a percentage of engineering effort). A checked box means the stated first milestone is verified or recorded complete in its linked detailed roadmap; it does not certify the entire subsystem. Unchecked items include partial, in-progress and unverified work. Physical validation is separate from QEMU. Keep the existing detailed roadmaps and task IDs as authoritative; update this summary when evidence changes, not merely when code is committed.
+
+### Contracts and boot
+
+- [ ] **Phase 0 — Whole-stack contracts:** Freeze names, responsibilities and Josh Boot Protocol v0. Partial — experimental v0 boot contract works; freeze/versioning and complete cross-layer conformance remain.
+- [x] **Phase 1 — JoshBootloader → real Josh kernel:** FAT32 + ELF64 + x86-64 long mode. Verified in QEMU without Limine; [legacy and UEFI recovery CI](https://github.com/Parris-Tech-Services/JoshBIOS/actions/runs/50580925785). Physical boot remains a separate gate.
+
+### Native kernel
+
+- [ ] **Phase 2 — Exceptions and fault handling:** GDT, TSS, IDT, page fault, GP fault, double fault. Partial — exception smoke tests pass ([native post-merge CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50580897535)); graphical panic and stack-trace work remain.
+- [x] **Phase 3 — Physical memory:** Page-frame allocator based on firmware memory map. Allocator and deterministic tests recorded complete in the [kernel roadmap](KERNEL_ROADMAP.md); physical memory compatibility remains separate.
+- [ ] **Phase 4 — Virtual memory:** Josh-owned page tables. Partial — kernel-owned paging exists; guard pages and broader process address-space work remain ([kernel roadmap](KERNEL_ROADMAP.md)).
+- [x] **Phase 5 — Kernel heap:** Small-object allocator. Heap milestone recorded complete in the [kernel roadmap](KERNEL_ROADMAP.md); broader SMP hardening remains separate.
+- [x] **Phase 6 — Interrupts and time:** APIC/timer + interrupt-driven keyboard. Timer and IRQ milestone recorded complete in the [kernel roadmap](KERNEL_ROADMAP.md); keyboard IRQ smoke passed in [native post-merge CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50580897535).
+- [ ] **Phase 7 — CPU/SMP:** CPUID + multiple-core startup. Partial — CPUID and per-CPU groundwork; application processor startup and SMP-safe scheduling remain.
+- [ ] **Phase 8 — Device model:** PCI/PCIe enumeration + driver matching. Partial — device discovery/driver framework needs complete native acceptance.
+- [ ] **Phase 9 — Input:** PS/2 mouse → unified input events. Partial — interrupt-driven keyboard verified in [native post-merge CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50580897535); unified pointer and mouse input remain.
+- [ ] **Phase 10 — Processes:** Context switching + scheduler. Partial — process/scheduler foundations; two independent isolated tasks require end-to-end proof.
+- [x] **Phase 11 — User/kernel boundary:** Ring 3 + syscall ABI. First native ELF64 Ring 3 program, syscall and successful exit verified: [merged ELF bootstrap PR #33](https://github.com/joshuaparris-max/JoshOS/pull/33), [native post-merge CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50580897535). General ELF loader and full ABI are not complete.
+
+### Native userspace and desktop
+
+- [ ] **Phase 12 — Init/services:** Josh init + logging/service supervisor. General executable loading, native init, service supervisor and logging remain.
+- [ ] **Phase 13 — Storage:** QEMU block driver + partitions + filesystem. Block/VFS groundwork exists; persistent native file create/edit/reboot test still required.
+- [ ] **Phase 14 — Files/security model:** Handles + capabilities/permissions. Native file handles, permissions, capability isolation and negative tests remain.
+- [ ] **Phase 15 — Native graphics architecture:** Surface/buffer abstraction. Framebuffer foundation exists; independent process surfaces and buffer protocol remain.
+- [ ] **Phase 16 — Native compositor:** Move Josh Window System out of the browser prototype. Native multi-process compositor still requires end-to-end evidence.
+- [ ] **Phase 17 — Native desktop:** Dock, launcher, settings, notifications. Native desktop remains distinct from the working Linux-backed desktop.
+
+### Devices, installation and security
+
+- [ ] **Phase 18 — Networking:** NIC → Ethernet → ARP → IPv4 → DHCP → DNS → TCP. Protocol codecs and loopback groundwork exist; native NIC, DHCP, DNS and TCP end-to-end tests remain.
+- [ ] **Phase 19 — USB:** xHCI + enumeration + HID. Native xHCI, device enumeration and HID acceptance remain.
+- [ ] **Phase 20 — Audio:** Virtual audio device first. Native PCM device and audio service remain; Linux PipeWire is a separate track.
+- [ ] **Phase 21 — Power management:** ACPI parsing + shutdown/reboot. Native ACPI shutdown/reboot and power-state tests remain.
+- [ ] **Phase 22 — Installer:** Disk installation. Permanent installation and boot without USB remain.
+- [ ] **Phase 23 — Updates/recovery:** Previous-known-good boot. Partial — bootloader previous-good and recovery fallback passed ([legacy and UEFI recovery CI](https://github.com/Parris-Tech-Services/JoshBIOS/actions/runs/50580925785)); full OS update/rollback not complete.
+- [ ] **Phase 24 — UEFI JoshBootloader:** `.efi` loader + GOP + memory map + `ExitBootServices()`. UEFI OVMF boot and recovery tests passed in [legacy and UEFI recovery CI](https://github.com/Parris-Tech-Services/JoshBIOS/actions/runs/50580925785); retain open until current firmware integration lands and canonical-kernel handoff evidence is reconciled.
+- [ ] **Phase 25 — Secure/measured boot:** Image signatures + TPM measurements. Signed-image tamper rejection and TPM measurements require verification.
+
+### Firmware and physical target
+
+- [ ] **Phase 26 — JoshFirmware in emulation:** coreboot/QEMU payload. In progress — [firmware PR #7](https://github.com/Parris-Tech-Services/JoshBIOS/pull/7); coreboot compilation/whole-chain acceptance not yet confirmed.
+- [ ] **Phase 27 — CPU reset / early firmware:** Earliest serial marker possible. Ordered timing tooling exists; reset-to-loader trace still requires successful firmware integration.
+- [ ] **Phase 28 — Firmware hardware discovery:** PCI/storage/USB/display inventory. Native firmware platform device discovery acceptance remains.
+- [ ] **Phase 29 — ACPI/SMBIOS generation:** Josh-created platform tables. Josh-generated ACPI/SMBIOS tables consumed by the kernel remain.
+- [ ] **Phase 30 — Firmware POST/diagnostics:** Real stage diagnostics. Simulated POST failure and intelligible diagnostic output remain.
+- [ ] **Phase 31 — Firmware setup UI:** System / Boot / Security / Recovery. Persistent firmware setup settings and behavioural tests remain.
+- [ ] **Phase 32 — Firmware updater:** Signed A/B or recoverable update path. Signed, recoverable firmware update and interrupted-update tests remain.
+- [ ] **Phase 33 — First physical firmware target:** One exact coreboot-supported machine. Exact target selected; no approved physical firmware flash or repeatable physical acceptance yet.
+- [ ] **Phase 34 — DRAM/platform ownership:** Board-specific RAM/platform init. Board-specific cold boot and DRAM/platform initialisation remain.
+
+### Embedded controller and optional hardware
+
+- [ ] **Phase 35 — Embedded controller:** Open/custom EC firmware. JoshEC implementation and safe bench validation remain.
+- [ ] **Phase 36 — Power-button policy:** Button → controlled power/start event. Physical button-to-host startup trace remains.
+- [ ] **Phase 37 — Custom hardware — optional endgame:** Open motherboard/controller. Optional custom hardware endgame; not required for OS 1.0.
+
+### Linux-backed product track (separate from native phases)
+
+- [x] Accelerated ISO compilation and reusable checksum-verified artifact — [product post-merge CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50580544485).
+- [x] BIOS and UEFI Wayland desktop boot, terminal, audio service, HTTPS and Firefox persistence — [product post-merge CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50580544485).
+- [x] Product changes merged and post-merge acceptance passed — [product post-merge CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50580544485).
+- [ ] Boot the verified live image on a physical laptop without modifying its internal disk.
+- [ ] Verify physical Wi-Fi, audible audio, YouTube playback and supported hardware.
+- [ ] Verify real scanner operation with ParrisScan on Linux and JoshRS launch.
+- [ ] Permanent installation with explicit target selection and recovery.
+- [ ] System updates, rollback, security and hardware support matrix.
+
+### Current integration gates
+
+- [x] Native ELF bootstrap merged and post-merge CI passed — [merged ELF bootstrap PR #33](https://github.com/joshuaparris-max/JoshOS/pull/33), [native post-merge CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50580897535).
+- [x] Legacy and UEFI bootloader/recovery test job passed — [legacy and UEFI recovery CI](https://github.com/Parris-Tech-Services/JoshBIOS/actions/runs/50580925785).
+- [ ] Complete coreboot integration and merge verified firmware PR — [legacy and UEFI recovery CI](https://github.com/Parris-Tech-Services/JoshBIOS/actions/runs/50580925785).
+- [ ] General multi-page ELF loading and multiple isolated native processes.
+- [ ] Complete application catalogue and DoctorSuite integration verification in their respective repositories.
+- [ ] Physical full-stack verification and documented recovery; no firmware flash without explicit approval and recovery preparation.
+
+Detailed task lists: [kernel roadmap](KERNEL_ROADMAP.md), [bootloader roadmap](https://github.com/Parris-Tech-Services/JoshBIOS/blob/main/docs/BOOTLOADER_ROADMAP.md), [firmware roadmap](https://github.com/Parris-Tech-Services/JoshBIOS/blob/main/docs/FIRMWARE_ROADMAP.md), [power-on-to-desktop roadmap](POWER_ON_TO_DESKTOP_ROADMAP.md), [product roadmap](product/ROADMAP.md).
+
+---
+
 ## Whole-stack ownership map
 
 | Phase | Layer to build | Canonical home | First concrete milestone | Done enough to move on |
@@ -433,24 +517,6 @@ A credible full-stack claim requires:
 
 # Immediate next milestone
 
-The next major engineering task is deliberately not embedded-controller firmware or DRAM training.
+The original milestone — JoshBootloader enters the canonical x86-64 Josh kernel without Limine in QEMU — has been demonstrated. The native ELF64 bootstrap and product BIOS/UEFI acceptance have also passed. The next native milestone is a general multi-page ELF loader and multiple isolated processes; the parallel firmware milestone is the verified coreboot-to-JoshBootloader-to-kernel chain. The product milestone is physical live USB verification before permanent installation.
 
-It is:
-
-> **Make JoshBootloader load and enter the real canonical x86-64 Josh kernel.**
-
-That joins two pieces that already work independently and produces the first longer Josh-owned chain:
-
-```text
-existing firmware
-      ↓
-JoshBootloader
-      ↓
-Josh Boot Protocol
-      ↓
-canonical Josh kernel
-      ↓
-Josh graphical shell
-```
-
-Once that works reliably, continue upward through exceptions, memory, interrupts, processes and userspace before descending further into firmware ownership.
+Follow the progress checklist above and the detailed roadmaps; do not repeat already verified work or treat virtual tests as physical hardware certification.
