@@ -57,6 +57,8 @@ python3 scripts/bundle-apps.py "$root"
 printf 'EDITION="%s"\n' "$JOSH_ISO_EDITION" > "$out/edition"
 cp "$root/opt/josh-os/apps/installed.json" "$out/app-bundle.json"
 python3 scripts/prepare-live.py "$profile" "$(git rev-parse HEAD)" "$scan"
+python3 -m unittest discover -s tests -p test_boot_branding.py
+python3 scripts/brand_boot.py "$profile"
 compression="${JOSH_ISO_COMPRESSION:-fast}"
 downloads="${JOSH_ISO_DOWNLOADS:-8}"
 python3 scripts/iso_build_profile.py "$profile" --compression "$compression" --downloads "$downloads"
