@@ -79,6 +79,7 @@ HOST_TEST_ACPI := obj-host/test_acpi
 HOST_TEST_POWER := obj-host/test_power
 HOST_TEST_APIC_ROUTE := obj-host/test_apic_route
 HOST_TEST_USER_ELF := obj-host/test_user_elf
+HOST_TEST_HANDLE := obj-host/test_handle
 HOST_TEST_PCI := obj-host/test_pci
 HOST_TEST_INPUT := obj-host/test_input
 HOST_TEST_TIMER := obj-host/test_timer
@@ -89,7 +90,7 @@ HOST_TEST_SMP := obj-host/test_smp_topology
 HOST_TEST_STORAGE := obj-host/test_storage
 HOST_TEST_VFS := obj-host/test_vfs
 HOST_TEST_PFS := obj-host/test_pfs
-HOST_TESTS := $(HOST_TEST_PANIC) $(HOST_TEST_BOOT) $(HOST_TEST_PMM) $(HOST_TEST_CPU) $(HOST_TEST_HEAP) $(HOST_TEST_NET) $(HOST_TEST_NETDEV) $(HOST_TEST_NET_STACK) $(HOST_TEST_SPINLOCK) $(HOST_TEST_ACPI) $(HOST_TEST_APIC_ROUTE) $(HOST_TEST_POWER) $(HOST_TEST_PCI) $(HOST_TEST_INPUT) $(HOST_TEST_TIMER) $(HOST_TEST_KEYBOARD) $(HOST_TEST_MOUSE_DECODE) $(HOST_TEST_INPUT_REPEAT) $(HOST_TEST_SMP) $(HOST_TEST_STORAGE) $(HOST_TEST_VFS) $(HOST_TEST_PFS) $(HOST_TEST_USER_ELF)
+HOST_TESTS := $(HOST_TEST_PANIC) $(HOST_TEST_BOOT) $(HOST_TEST_PMM) $(HOST_TEST_CPU) $(HOST_TEST_HEAP) $(HOST_TEST_NET) $(HOST_TEST_NETDEV) $(HOST_TEST_NET_STACK) $(HOST_TEST_SPINLOCK) $(HOST_TEST_ACPI) $(HOST_TEST_APIC_ROUTE) $(HOST_TEST_POWER) $(HOST_TEST_PCI) $(HOST_TEST_INPUT) $(HOST_TEST_TIMER) $(HOST_TEST_KEYBOARD) $(HOST_TEST_MOUSE_DECODE) $(HOST_TEST_INPUT_REPEAT) $(HOST_TEST_SMP) $(HOST_TEST_STORAGE) $(HOST_TEST_VFS) $(HOST_TEST_PFS) $(HOST_TEST_USER_ELF) $(HOST_TEST_HANDLE)
 
 .PHONY: all clean distclean host-tests FORCE
 all: bin/$(OUTPUT)
@@ -205,6 +206,10 @@ $(HOST_TEST_PFS): tests/test_pfs.c src/pfs.c src/pfs.h src/vfs.c src/vfs.h src/b
 	mkdir -p $(dir $@)
 	$(HOSTCC) $(HOST_CFLAGS) -I src tests/test_pfs.c src/pfs.c src/vfs.c src/block.c -o $@
 
+$(HOST_TEST_HANDLE): tests/test_handle.c src/handle.c src/handle.h
+	mkdir -p $(dir $@)
+	$(HOSTCC) $(HOST_CFLAGS) -I src tests/test_handle.c src/handle.c -o $@
+
 $(HOST_TEST_USER_ELF): tests/test_user_elf.c src/user_elf.c src/user_elf.h
 	mkdir -p $(dir $@)
 	$(HOSTCC) -std=c11 -O2 -Wall -Wextra -Werror -I src tests/test_user_elf.c src/user_elf.c -o $@
@@ -227,6 +232,7 @@ host-tests: $(HOST_TESTS)
 	$(HOST_TEST_POWER)
 	$(HOST_TEST_APIC_ROUTE)
 	$(HOST_TEST_USER_ELF)
+	$(HOST_TEST_HANDLE)
 	$(HOST_TEST_PCI)
 	$(HOST_TEST_INPUT)
 	$(HOST_TEST_TIMER)

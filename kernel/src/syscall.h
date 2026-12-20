@@ -59,6 +59,8 @@ _Static_assert(__builtin_offsetof(input_event_t, repeat) == 17, "input event rep
 _Static_assert(__builtin_offsetof(input_event_t, buttons) == 18, "input event buttons offset");
 _Static_assert(__builtin_offsetof(input_event_t, character) == 19, "input event character offset");
 
+/* Trusted legacy standalone probe only; bound to exact root and thread. */
+void syscall_enable_boot_probe(uint64_t root);
 void syscall_dispatch(syscall_frame_t *frame);
 
 #endif

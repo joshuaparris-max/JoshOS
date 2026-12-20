@@ -8,6 +8,24 @@
 #include <stdint.h>
 
 #define MAX_SERIAL_WRITE UINT64_C(512)
+#define CR3_ADDRESS_MASK UINT64_C(0x000ffffffffff000)
+static uint64_t probe_root;
+static uint64_t probe_thread;
+
+void syscall_enable_boot_probe(uint64_t root) {
+    probe_root = root;
+    probe_thread = scheduler_current_thread_id();
+}
+
+static int trusted_boot_probe(void) {
+    return probe_root && probe_thread &&
+        scheduler_current_thread_id() == probe_thread &&
+        (cpu_read_cr3() & CR3_ADDRESS_MASK) == probe_root;
+}
+
+static int io_allowed(handle_kind_t kind, uint32_t rights) {
+    return trusted_boot_probe() || process_current_has_right(kind, rights);
+}
 
 static __attribute__((noreturn)) void syscall_exit(uint64_t status) {
     serial_write("JOSHOS_USERSPACE_EXIT_STATUS=");
@@ -33,7 +51,8 @@ void syscall_dispatch(syscall_frame_t *frame) {
     switch (frame->rax) {
         case JOSH_SYS_WRITE: {
             char buffer[MAX_SERIAL_WRITE];
-            if (frame->rsi == 0 || frame->rsi > sizeof(buffer) ||
+            if (!io_allowed(HANDLE_CONSOLE, HANDLE_WRITE) ||
+                frame->rsi == 0 || frame->rsi > sizeof(buffer) ||
                 !user_copy_from(buffer, frame->rdi, frame->rsi)) {
                 frame->rax = JOSH_SYS_ERROR;
                 return;
@@ -50,14 +69,17 @@ void syscall_dispatch(syscall_frame_t *frame) {
                 serial_write("\nJOSHOS_PROCESS_EXIT_OK\n");
                 scheduler_exit_current();
             }
-            syscall_exit(frame->rdi);
+            if (trusted_boot_probe()) syscall_exit(frame->rdi);
+            frame->rax = JOSH_SYS_ERROR;
+            return;
 
         case JOSH_SYS_GETPID:
             frame->rax = scheduler_current_thread_id();
             return;
 
         case JOSH_SYS_INPUT_READ: {
-            if (frame->rsi > JOSH_INPUT_MAX_BATCH) {
+            if (!io_allowed(HANDLE_INPUT, HANDLE_READ) ||
+                frame->rsi > JOSH_INPUT_MAX_BATCH) {
                 frame->rax = JOSH_SYS_ERROR;
                 return;
             }
@@ -84,7 +106,8 @@ void syscall_dispatch(syscall_frame_t *frame) {
         }
 
         case JOSH_SYS_INPUT_DROPPED:
-            frame->rax = input_dropped_events();
+            frame->rax = io_allowed(HANDLE_INPUT, HANDLE_QUERY) ?
+                input_dropped_events() : JOSH_SYS_ERROR;
             return;
 
         default:

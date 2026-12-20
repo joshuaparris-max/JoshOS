@@ -89,6 +89,9 @@ smoke: $(IMAGE).iso
 	grep -q JOSHOS_TWO_USER_TASKS_ISOLATED_OK boot.log
 	grep -q JOSHOS_USER_TIMER_PREEMPT_PEER_OK boot.log
 	grep -q JOSHOS_BSP_USER_PREEMPT_OK boot.log
+	grep -q JOSHOS_ELF_ROLLBACK_OK boot.log
+	grep -q JOSHOS_OWNED_ELF_MULTISEGMENT_OK boot.log
+	grep -q JOSHOS_PROCESS_AUTHORITY_OK boot.log
 	grep -q JOSHOS_HEAP_OK boot.log
 	grep -q JOSHOS_HEAP_SELF_TEST_OK boot.log
 	grep -q JOSHOS_PCI_OK boot.log
