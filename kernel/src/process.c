@@ -221,10 +221,10 @@ process_status_t process_wait(process_t *process, uint64_t *status_out) {
         return PROCESS_BAD_ARGUMENT;
     }
 
-    while (process->state == PROCESS_READY ||
-           process->state == PROCESS_RUNNING) {
-        scheduler_yield();
-    }
+    if ((process->state == PROCESS_READY || process->state == PROCESS_RUNNING) &&
+        !scheduler_wait_thread(process->thread_id)) return PROCESS_SCHEDULER_ERROR;
+    if (process->state != PROCESS_EXITED && process->state != PROCESS_FAULTED)
+        return PROCESS_NOT_EXITED;
 
     if (status_out) *status_out = process->exit_status;
     return PROCESS_OK;
@@ -428,6 +428,56 @@ static void release_user_test_process(
     if (stack_frame != UINT64_MAX) (void)pmm_free_frame(stack_frame);
 }
 
+/* Both userspace tasks own distinct pages at identical VAs. They write
+ * different stack values in CPL3; the first faults and the other exits.
+ * Both are ready before either executes. This is not preemption. */
+static const uint8_t isolated_fault_program[] = {
+    0x48,0xc7,0x44,0x24,0xf8,0x2b,0,0,0, /* movq $0x2b,-8(%rsp) */
+    0x0f,0x0b                              /* ud2 */
+};
+static const uint8_t isolated_exit_program[] = {
+    0x48,0xc7,0x44,0x24,0xf8,0x37,0,0,0, /* movq $0x37,-8(%rsp) */
+    0x48,0x8b,0x7c,0x24,0xf8,             /* mov -8(%rsp),%rdi */
+    0x48,0xc7,0xc0,0x02,0,0,0,            /* mov $JOSH_SYS_EXIT,%rax */
+    0xcd,0x80,0x0f,0x0b
+};
+static int isolated_pair_self_test(void) {
+    process_t *a = 0, *b = 0;
+    uint64_t ac = UINT64_MAX, as = UINT64_MAX;
+    uint64_t bc = UINT64_MAX, bs = UINT64_MAX;
+    process_info_t ai, bi;
+    uint64_t ae = 0, be = 0;
+    if (!create_user_test_process(isolated_fault_program,
+            sizeof(isolated_fault_program), &a, &ac, &as) ||
+        !create_user_test_process(isolated_exit_program,
+            sizeof(isolated_exit_program), &b, &bc, &bs)) return 0;
+    if (process_live_count() != 2 || process_get_info(a, &ai) != PROCESS_OK ||
+        process_get_info(b, &bi) != PROCESS_OK ||
+        ai.state != PROCESS_READY || bi.state != PROCESS_READY ||
+        ai.pid == bi.pid || ai.address_space_root == bi.address_space_root ||
+        ai.kernel_stack_top == bi.kernel_stack_top || as == bs || ac == bc)
+        return 0;
+    if (process_wait(a, &ae) != PROCESS_OK ||
+        process_wait(b, &be) != PROCESS_OK ||
+        process_get_info(a, &ai) != PROCESS_OK ||
+        process_get_info(b, &bi) != PROCESS_OK ||
+        ai.state != PROCESS_FAULTED || (ae >> 32) != 6u ||
+        bi.state != PROCESS_EXITED || be != 0x37u) return 0;
+    uint64_t *ap = paging_direct_pointer(as);
+    uint64_t *bp = paging_direct_pointer(bs);
+    if (!ap || !bp || ap[PMM_PAGE_SIZE/8u-1u] != 0x2bu ||
+        bp[PMM_PAGE_SIZE/8u-1u] != 0x37u) return 0;
+    if (process_destroy(a) != PROCESS_OK || process_destroy(b) != PROCESS_OK)
+        return 0;
+    (void)pmm_free_frame(ac);
+    (void)pmm_free_frame(as);
+    (void)pmm_free_frame(bc);
+    (void)pmm_free_frame(bs);
+    if (process_live_count() != 0) return 0;
+    serial_write("JOSHOS_TWO_USER_TASKS_ISOLATED_OK\n");
+    return 1;
+}
+
 int process_lifecycle_self_test(void) {
     if (process_live_count() != 0) return 0;
 
@@ -478,6 +528,7 @@ int process_lifecycle_self_test(void) {
     release_user_test_process(process, code_frame, stack_frame);
 
     serial_write("JOSHOS_PROCESS_CPL3_FAULT_OK\n");
+    if (!isolated_pair_self_test()) return 0;
     serial_write("JOSHOS_PROCESS_LIFECYCLE_SELFTEST_OK\n");
     return process_live_count() == 0;
 }
