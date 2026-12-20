@@ -199,7 +199,7 @@ ring3-input-smoke: limine-binary/limine kernel/.deps-obtained limine.conf
 	grep -q JOSHOS_USERSPACE_EXIT_OK ring3-input-boot.log
 	@echo "Josh OS Ring 3 input API smoke test passed."
 	$(MAKE) -C kernel clean
-	rm -f ring3-input-boot.log $(RING3_INPUT_IMAGE).iso
+	rm -f $(RING3_INPUT_IMAGE).iso
 
 power-smoke: limine-binary/limine kernel/.deps-obtained limine.conf
 	$(MAKE) -C kernel clean
