@@ -17,6 +17,7 @@
 #include "keyboard.h"
 #include "mouse.h"
 #include "net.h"
+#include "net_dhcp.h"
 #include "net_stack.h"
 #include "pmm.h"
 #include "paging.h"
@@ -145,9 +146,46 @@ static __attribute__((noinline)) void fault_test_caller(void) {
 #endif
 
 #ifdef JOSHOS_NET_TEST
-static const uint8_t net_test_ip[4] = {10, 0, 2, 15};
-static const uint8_t net_test_netmask[4] = {255, 255, 255, 0};
-static const uint8_t net_test_gateway[4] = {10, 0, 2, 2};
+static uint64_t net_now_ms(void) {
+    return timer_now_ns() / UINT64_C(1000000);
+}
+
+static void net_serial_write_u8(uint8_t value) {
+    if (value == 0) {
+        serial_write("0");
+        return;
+    }
+    char digits[3];
+    unsigned count = 0;
+    while (value > 0) {
+        digits[count++] = (char)('0' + (value % 10u));
+        value /= 10u;
+    }
+    while (count > 0) {
+        serial_write_n(&digits[--count], 1);
+    }
+}
+
+static void net_serial_write_ipv4(const uint8_t ip[4]) {
+    for (unsigned i = 0; i < 4; ++i) {
+        if (i != 0) serial_write(".");
+        net_serial_write_u8(ip[i]);
+    }
+}
+
+static int net_wait_for_dhcp(uint64_t timeout_ms) {
+    uint64_t start = timer_now_ns();
+    uint64_t timeout = timeout_ms * UINT64_C(1000000);
+    for (;;) {
+        e1000_poll();
+        net_dhcp_poll(net_now_ms());
+        net_dhcp_state_t state = net_dhcp_state();
+        if (state == NET_DHCP_BOUND) return 1;
+        if (state == NET_DHCP_FAILED) return 0;
+        if (timer_now_ns() - start >= timeout) return 0;
+        if (!timer_sleep_ms(1)) return 0;
+    }
+}
 
 static int net_wait_for_arp(const uint8_t ip[4],
                             uint8_t mac[6],
@@ -178,21 +216,59 @@ static int net_wait_for_icmp_reply(uint64_t timeout_ms) {
     }
 }
 
-static void net_live_arp_icmp_test(void) {
-    uint8_t gateway_mac[6];
+static void net_live_dhcp_icmp_test(uint32_t net_device_id) {
+    net_stack_init();
+    net_dhcp_init();
 
-    if (net_stack_arp_request(net_test_gateway) != NET_STACK_OK) {
+    const uint8_t *net_mac = e1000_mac_address();
+    if (!net_mac ||
+        net_dhcp_start(net_device_id, net_mac, net_now_ms()) != NET_STACK_OK) {
+        serial_write("JOSHOS_ERROR_NET_DHCP_START\n");
+        return;
+    }
+    if (!net_wait_for_dhcp(5000u)) {
+        serial_write("JOSHOS_ERROR_NET_DHCP_TIMEOUT\n");
+        return;
+    }
+
+    const net_dhcp_lease_t *lease = net_dhcp_lease();
+    if (!lease) {
+        serial_write("JOSHOS_ERROR_NET_DHCP_LEASE\n");
+        return;
+    }
+
+    serial_write("JOSHOS_NET_DHCP_OK\n");
+    serial_write("JOSHOS_NET_LEASE=");
+    net_serial_write_ipv4(lease->address);
+    serial_write("\n");
+    serial_write("JOSHOS_NET_GATEWAY=");
+    net_serial_write_ipv4(lease->gateway);
+    serial_write("\n");
+    serial_write("JOSHOS_NET_INTERFACE_OK\n");
+
+    uint8_t gateway[4];
+    int have_gateway = 0;
+    for (unsigned i = 0; i < 4; ++i) {
+        gateway[i] = lease->gateway[i];
+        if (gateway[i] != 0) have_gateway = 1;
+    }
+    if (!have_gateway) {
+        for (unsigned i = 0; i < 4; ++i) gateway[i] = lease->server[i];
+    }
+
+    uint8_t gateway_mac[6];
+    if (net_stack_arp_request(gateway) != NET_STACK_OK) {
         serial_write("JOSHOS_ERROR_NET_ARP_REQUEST\n");
         return;
     }
-    if (!net_wait_for_arp(net_test_gateway, gateway_mac, 1000u)) {
+    if (!net_wait_for_arp(gateway, gateway_mac, 1000u)) {
         serial_write("JOSHOS_ERROR_NET_ARP_TIMEOUT\n");
         return;
     }
     serial_write("JOSHOS_NET_ARP_OK\n");
 
     if (net_stack_icmp_echo(
-            net_test_gateway, 0x4a53u, 1u, "josh", 4u) != NET_STACK_OK) {
+            gateway, 0x4a53u, 1u, "josh", 4u) != NET_STACK_OK) {
         serial_write("JOSHOS_ERROR_NET_ICMP_SEND\n");
         return;
     }
@@ -292,17 +368,6 @@ static __attribute__((noreturn)) void kernel_after_paging(void) {
         e1000_ready = 1;
 #endif
         serial_write("JOSHOS_E1000_OK\n");
-#ifdef JOSHOS_NET_TEST
-        net_stack_init();
-        const uint8_t *net_mac = e1000_mac_address();
-        if (!net_mac || net_stack_configure(
-                net_device_id, net_mac, net_test_ip,
-                net_test_netmask, net_test_gateway) != NET_STACK_OK) {
-            serial_write("JOSHOS_ERROR_NET_INTERFACE\n");
-        } else {
-            serial_write("JOSHOS_NET_INTERFACE_OK\n");
-        }
-#endif
     } else if (e1000_status == E1000_NOT_FOUND) {
         serial_write("JOSHOS_E1000_ABSENT\n");
     } else {
@@ -425,7 +490,7 @@ static __attribute__((noreturn)) void kernel_after_paging(void) {
     serial_write("JOSHOS_INTERRUPT_INPUT_READY\n");
 
 #ifdef JOSHOS_NET_TEST
-    if (e1000_ready) net_live_arp_icmp_test();
+    if (e1000_ready) net_live_dhcp_icmp_test(net_device_id);
 #endif
 
     serial_write("JOSHOS_BOOT_OK\n");
@@ -447,6 +512,9 @@ static __attribute__((noreturn)) void kernel_after_paging(void) {
     int input_button_proven = 0;
     for (;;) {
         e1000_poll();
+#ifdef JOSHOS_NET_TEST
+        net_dhcp_poll(net_now_ms());
+#endif
 
         uint64_t now = timer_ticks();
         input_event_t repeat_event;
