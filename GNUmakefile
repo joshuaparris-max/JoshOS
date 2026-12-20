@@ -10,6 +10,7 @@ GP_FAULT_IMAGE := JoshOS-gp-fault-test-x86_64
 RING3_IMAGE := JoshOS-ring3-test-x86_64
 RING3_INPUT_IMAGE := JoshOS-ring3-input-test-x86_64
 NATIVE_SESSION_IMAGE := JoshOS-native-session-x86_64
+NATIVE_DESKTOP_IMAGE := JoshOS-native-desktop-x86_64
 POWEROFF_IMAGE := JoshOS-poweroff-test-x86_64
 REBOOT_IMAGE := JoshOS-reboot-test-x86_64
 STORAGE_TEST_IMAGE := JoshOS-storage-test-x86_64
@@ -183,6 +184,13 @@ native-session-smoke: limine-binary/limine kernel/.deps-obtained limine.conf
 	$(MAKE) -C kernel clean
 	$(MAKE) IMAGE=$(NATIVE_SESSION_IMAGE) EXTRA_CPPFLAGS=-DJOSHOS_NATIVE_SESSION $(NATIVE_SESSION_IMAGE).iso
 	python3 kernel/tests/qemu_native_session_smoke.py $(NATIVE_SESSION_IMAGE).iso
+	$(MAKE) -C kernel clean
+
+.PHONY: native-desktop-smoke
+native-desktop-smoke: limine-binary/limine kernel/.deps-obtained limine.conf
+	$(MAKE) -C kernel clean
+	$(MAKE) IMAGE=$(NATIVE_DESKTOP_IMAGE) EXTRA_CPPFLAGS=-DJOSHOS_NATIVE_DESKTOP $(NATIVE_DESKTOP_IMAGE).iso
+	python3 kernel/tests/qemu_native_desktop_smoke.py $(NATIVE_DESKTOP_IMAGE).iso
 	$(MAKE) -C kernel clean
 
 fault-smoke: limine-binary/limine kernel/.deps-obtained limine.conf

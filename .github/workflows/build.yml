@@ -117,6 +117,20 @@ jobs:
             JoshOS-native-session-x86_64.iso
           if-no-files-found: warn
 
+      - name: Independent native windows and focus isolation
+        run: make native-desktop-smoke
+
+      - name: Retain native desktop visual evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-desktop-evidence
+          path: |
+            native-desktop-smoke.log
+            native-desktop-evidence/
+            JoshOS-native-desktop-x86_64.iso
+          if-no-files-found: warn
+
       - name: Record checksum
         run: sha256sum JoshOS-0.1-x86_64.iso | tee JoshOS-0.1-x86_64.iso.sha256
 

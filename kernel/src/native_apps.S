@@ -23,4 +23,22 @@ native_hello_end:
 native_fail_start:
 .incbin "obj-user/fail.elf"
 native_fail_end:
+.balign 8
+.global native_compositor_start
+.global native_compositor_end
+native_compositor_start:
+.incbin "obj-user/compositor.elf"
+native_compositor_end:
+.balign 8
+.global native_tile_a_start
+.global native_tile_a_end
+native_tile_a_start:
+.incbin "obj-user/tile_a.elf"
+native_tile_a_end:
+.balign 8
+.global native_tile_b_start
+.global native_tile_b_end
+native_tile_b_start:
+.incbin "obj-user/tile_b.elf"
+native_tile_b_end:
 .section .note.GNU-stack,"",@progbits

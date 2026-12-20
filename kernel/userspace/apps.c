@@ -35,7 +35,7 @@ long native_main(void) {
     long out=get(JOSH_KIND_CONSOLE,JOSH_RIGHT_WRITE);
     long input=get(JOSH_KIND_INPUT,JOSH_RIGHT_READ);
     long program=get(JOSH_KIND_PROGRAM,JOSH_RIGHT_EXEC);
-    if(out<0 || input<0 || program<0 || call(JOSH_SYS_ABI,0,0,0)!=4) return 1;
+    if(out<0 || input<0 || program<0 || call(JOSH_SYS_ABI,0,0,0)!=5) return 1;
     say(out,"JoshOS native init\n");
     event_t event;
     if(call(JOSH_SYS_INPUT_WAIT,input,(long)&event,2)==0)
@@ -142,6 +142,129 @@ long native_main(void) {
             continue;
         }
         if(n)say(out,"unknown command\n");
+    }
+}
+#elif defined(APP_TILE_A) || defined(APP_TILE_B)
+long native_main(void) {
+    long parent=call(JOSH_SYS_PARENT,0,0,0);
+    if(parent<=0 || get(JOSH_KIND_DISPLAY,JOSH_RIGHT_WRITE)!=JOSH_ERR_DENIED ||
+       get(JOSH_KIND_INPUT,JOSH_RIGHT_READ)!=JOSH_ERR_DENIED) return 1;
+    char invalid='x';
+    if(call(JOSH_SYS_IPC_SEND,1,(long)&invalid,1)!=JOSH_ERR_DENIED) return 2;
+    int changed=0;
+    for(;;) {
+        uint32_t pixels[64];
+#if defined(APP_TILE_A)
+        uint32_t base=changed?0xf7a34cu:0xc45655u;
+#else
+        uint32_t base=changed?0x36cba0u:0x4668d5u;
+#endif
+        for(unsigned i=0;i<64;++i) pixels[i]=((i/8+i%8)&1)?(base ^ 0x101010u):base;
+        if(call(JOSH_SYS_IPC_SEND,parent,(long)pixels,sizeof(pixels))!=sizeof(pixels))return 3;
+        for(;;) {
+            josh_ipc_packet_t p;
+            long count=call(JOSH_SYS_IPC_RECV,(long)&p,JOSH_INPUT_MAX_TICKS,0);
+            if(count<0)return 4;
+            if(!count)continue;
+            if(count!=1||p.sender!=(uint64_t)parent)return 5;
+            if(p.bytes[0]=='q')return 0;
+            if(p.bytes[0]=='x'){changed=!changed;break;}
+        }
+    }
+}
+#elif defined(APP_COMPOSITOR)
+typedef struct { long pid; uint32_t x,y; uint32_t pixels[64]; int ready; } window_t;
+static int rect(long display,uint32_t x,uint32_t y,uint32_t w,uint32_t h,uint32_t rgb) {
+    josh_display_rect_t r={x,y,w,h,rgb};
+    return call(JOSH_SYS_DISPLAY_RECT,display,(long)&r,0)==0;
+}
+static int render(long display,uint32_t sw,uint32_t sh,window_t windows[2],unsigned focus) {
+    if(!rect(display,0,0,sw,sh,0x101826u)||!rect(display,0,0,sw,32,0x28364fu))return 0;
+    for(unsigned i=0;i<2;++i) {
+        window_t *v=&windows[i];
+        if(v->pid<=0||!v->ready)continue;
+        if(!rect(display,v->x,v->y,192,192,i==focus?0x91d5ffu:0x43536bu)||
+           !rect(display,v->x+3,v->y+3,186,186,0x26344bu)||
+           !rect(display,v->x+5,v->y+5,182,26,i==0?0x753e46u:0x394d8fu))return 0;
+        josh_display_tile_t tile;
+        tile.x=v->x+20;tile.y=v->y+40;tile.scale=16;
+        for(unsigned j=0;j<64;++j)tile.pixels[j]=v->pixels[j];
+        if(call(JOSH_SYS_DISPLAY_TILE,display,(long)&tile,0)!=0)return 0;
+    }
+    return 1;
+}
+static int receive(window_t windows[2],long expected) {
+    josh_ipc_packet_t p;
+    long n=call(JOSH_SYS_IPC_RECV,(long)&p,200,0);
+    if(n!=256 || p.length!=256 || p.reserved!=0 || (expected>0 && p.sender!=(uint64_t)expected))return 0;
+    for(unsigned i=0;i<2;++i)if(windows[i].pid>0 && p.sender==(uint64_t)windows[i].pid){
+        for(unsigned j=0;j<64;++j){
+            unsigned q=j*4;
+            windows[i].pixels[j]=(uint32_t)p.bytes[q] | ((uint32_t)p.bytes[q+1]<<8) |
+                ((uint32_t)p.bytes[q+2]<<16) | ((uint32_t)p.bytes[q+3]<<24);
+        }
+        windows[i].ready=1;
+        return 1;
+    }
+    return 0;
+}
+static int close_window(window_t *v) {
+    if(v->pid<=0)return 1;
+    char ch='q';uint64_t status;
+    if(call(JOSH_SYS_IPC_SEND,v->pid,(long)&ch,1)!=1||wait_for(v->pid,&status)!=0||status!=0)return 0;
+    v->pid=0;v->ready=0;return 1;
+}
+long native_main(void) {
+    long out=get(JOSH_KIND_CONSOLE,JOSH_RIGHT_WRITE),input=get(JOSH_KIND_INPUT,JOSH_RIGHT_READ);
+    long program=get(JOSH_KIND_PROGRAM,JOSH_RIGHT_EXEC),display=get(JOSH_KIND_DISPLAY,JOSH_RIGHT_WRITE|JOSH_RIGHT_QUERY);
+    if(out<0||input<0||program<0||display<0)return 1;
+    uint64_t dims=(uint64_t)call(JOSH_SYS_DISPLAY_INFO,display,0,0);
+    uint32_t sw=(uint32_t)(dims>>32),sh=(uint32_t)dims;
+    if(sw<600||sh<360||sw>4096||sh>4096)return 2;
+    josh_display_rect_t invalid={sw,0,1,1,0};
+    if(call(JOSH_SYS_DISPLAY_RECT,display,(long)&invalid,0)!=JOSH_ERR_INVALID ||
+       call(JOSH_SYS_DISPLAY_RECT,program,(long)&invalid,0)!=JOSH_ERR_DENIED ||
+       call(JOSH_SYS_DISPLAY_RECT,display,1,0)!=JOSH_ERR_INVALID)return 3;
+    window_t windows[2];
+    windows[0].x=40;windows[0].y=64;windows[0].ready=0;
+    windows[1].x=288;windows[1].y=64;windows[1].ready=0;
+    windows[0].pid=spawn(program,JOSH_PROGRAM_TILE_A);
+    windows[1].pid=spawn(program,JOSH_PROGRAM_TILE_B);
+    if(windows[0].pid<0||windows[1].pid<0||windows[0].pid==windows[1].pid||
+       !receive(windows,0)||!receive(windows,0)||!windows[0].ready||!windows[1].ready)return 4;
+    unsigned focus=0;
+    if(!render(display,sw,sh,windows,focus))return 5;
+    say(out,"JOSHOS_NATIVE_TWO_WINDOWS_READY\n");
+    for(;;) {
+        event_t event;
+        long result=call(JOSH_SYS_INPUT_WAIT,input,(long)&event,JOSH_INPUT_MAX_TICKS);
+        if(result<0)return 6;
+        if(!result||event.type!=1||!event.pressed||!event.character)continue;
+        char ch=event.character;
+        window_t *v=&windows[focus];
+        if(ch=='e'){
+            if(!close_window(&windows[0])||!close_window(&windows[1]))return 7;
+            if(!render(display,sw,sh,windows,0))return 8;
+            return 0;
+        }
+        if(ch=='\t'&&windows[1-focus].pid>0){
+            focus=1-focus;
+            if(!render(display,sw,sh,windows,focus))return 9;
+            say(out,focus?"JOSHOS_WINDOW_FOCUS_B\n":"JOSHOS_WINDOW_FOCUS_A\n");
+        } else if(ch=='d'&&v->pid>0&&v->x+232<=sw){
+            v->x+=40;
+            if(!render(display,sw,sh,windows,focus))return 10;
+            say(out,"JOSHOS_WINDOW_MOVED\n");
+        } else if(ch=='x'&&v->pid>0){
+            if(call(JOSH_SYS_IPC_SEND,v->pid,(long)&ch,1)!=1||!receive(windows,v->pid)||
+               !render(display,sw,sh,windows,focus))return 11;
+            say(out,focus?"JOSHOS_WINDOW_B_UPDATED\n":"JOSHOS_WINDOW_A_UPDATED\n");
+        } else if(ch=='q'&&v->pid>0){
+            if(!close_window(v))return 12;
+            if(windows[1-focus].pid>0)focus=1-focus;
+            if(!render(display,sw,sh,windows,focus))return 13;
+            say(out,"JOSHOS_WINDOW_DISCONNECTED\n");
+        }
     }
 }
 #else
