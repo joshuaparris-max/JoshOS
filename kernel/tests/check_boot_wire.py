@@ -77,7 +77,7 @@ def check_headers(peer):
             binary = tmp / "fixture"
             run("gcc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror",
                 "-I", ROOT / "kernel/src", "-include", header,
-                "-DJOSHOS_JOSH_BOOT_PROTOCOL_H",
+                *(["-DJOSHOS_JOSH_BOOT_PROTOCOL_H"] if header == producer else []),
                 ROOT / "kernel/tests/test_boot_josh.c",
                 ROOT / "kernel/src/boot_josh.c", "-o", binary)
             run(binary)
