@@ -110,7 +110,7 @@ static uint64_t input_wait(uint64_t token, uint64_t address, uint64_t ticks) {
         return JOSH_ERR_INVALID;
     uint64_t now = timer_ticks();
     if (UINT64_MAX - now < ticks) return JOSH_ERR_INVALID;
-    int ready = scheduler_wait_input(input_pending, now + ticks);
+    int ready = scheduler_wait_input(now + ticks);
     if (ready < 0) return JOSH_ERR_IO;
     if (!ready) return 0;
     input_event_t event;
