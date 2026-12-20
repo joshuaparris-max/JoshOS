@@ -16,6 +16,15 @@ Josh OS currently spans three related repositories with different jobs:
 
 The canonical Josh OS kernel still boots through **Limine** as the independent reference path, and it now also boots through JoshBootloader's verified legacy-BIOS path. JoshBootloader discovers the MBR/FAT32 boot partition, opens `/BOOT/JOSH/KERNEL.ELF`, validates/loads the ELF64 image, enters x86-64 long mode, constructs Josh Boot Protocol v0 data and reaches the same `JOSHOS_BOOT_OK` marker in QEMU. The UEFI JoshBootloader path remains scaffold-only.
 
+## Download prebuilt ISOs
+
+Tagged releases carry boot-tested images:
+
+- **[Product live ISO](https://github.com/joshuaparris-max/JoshOS/releases/tag/v0.1.0)** — Linux-backed Wayland desktop; BIOS and UEFI boot plus Firefox persistence passed in CI.
+- **[Native-kernel ISO](https://github.com/joshuaparris-max/JoshOS/releases/tag/native-v0.1.0)** — the independent Josh kernel; host protocol and BIOS boot smoke tests passed.
+
+See all [releases](https://github.com/joshuaparris-max/JoshOS/releases) for checksums and verification records.
+
 ## Two complementary tracks
 
 Josh OS deliberately has two development tracks.

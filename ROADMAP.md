@@ -30,7 +30,7 @@ The first selected machine is **DadLAN Laptop #10, a Compaq 610**. It is a devel
 - [x] graphical command shell
 - [x] serial boot marker for automated testing
 - [x] GitHub Actions ISO build + QEMU smoke test
-- [ ] **UN-20261024-156-0033** publish downloadable ISO from tagged releases
+- [x] **UN-20261024-156-0033** publish downloadable ISO from tagged releases — [native-v0.1.0](https://github.com/joshuaparris-max/JoshOS/releases/tag/native-v0.1.0), [product v0.1.0](https://github.com/joshuaparris-max/JoshOS/releases/tag/v0.1.0)
 - [ ] **UN-20261024-156-0034** boot-test the native ISO on the first selected physical target — DadLAN Laptop #10 / Compaq 610 — from removable media, then record repeatability and limitations
 
 ## Product track 0.1 — Define the desktop
