@@ -161,6 +161,7 @@ ring3-smoke: limine-binary/limine kernel/.deps-obtained limine.conf
 	-timeout 10s qemu-system-x86_64 -M q35 -m 256M -cdrom $(RING3_IMAGE).iso -display none -serial stdio -no-reboot > ring3-boot.log 2>&1
 	cat ring3-boot.log
 	grep -q JOSHOS_SCHEDULER_OK ring3-boot.log
+	grep -q JOSHOS_USER_ELF_LOADED ring3-boot.log
 	grep -q JOSHOS_USER_PAGING_OK ring3-boot.log
 	grep -q JOSHOS_RING3_ENTER ring3-boot.log
 	grep -q JOSHOS_RING3_SYSCALL_OK ring3-boot.log

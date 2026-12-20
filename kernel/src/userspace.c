@@ -3,6 +3,7 @@
 #include "paging.h"
 #include "pmm.h"
 #include "serial.h"
+#include "user_elf.h"
 #include <stdint.h>
 
 #define USER_CODE_BASE UINT64_C(0x0000400000400000)
@@ -10,8 +11,8 @@
 #define USER_STACK_TOP  (USER_STACK_BASE + PMM_PAGE_SIZE)
 #define USER_KERNEL_STACK_SIZE 16384u
 
-extern const uint8_t user_probe_start[];
-extern const uint8_t user_probe_end[];
+extern const uint8_t user_elf_probe_start[];
+extern const uint8_t user_elf_probe_end[];
 extern __attribute__((noreturn))
 void user_enter(uint64_t root_phys, uint64_t entry, uint64_t stack_top);
 
@@ -22,15 +23,22 @@ static void zero_page(void *page) {
     for (uint32_t i = 0; i < PMM_PAGE_SIZE / sizeof(uint64_t); ++i) words[i] = 0;
 }
 
-static int copy_probe(uint64_t physical) {
-    uint64_t size = (uint64_t)(user_probe_end - user_probe_start);
-    if (size == 0 || size > PMM_PAGE_SIZE) return 0;
-
-    uint8_t *destination = (uint8_t *)paging_direct_pointer(physical);
-    if (!destination) return 0;
-    zero_page(destination);
-
-    for (uint64_t i = 0; i < size; ++i) destination[i] = user_probe_start[i];
+/* The bootstrap currently supports one executable page and one stack page.
+ * Validate the complete embedded ELF before preparing or mapping any bytes.
+ * This deliberately does not claim a general multi-segment process loader. */
+static int load_elf_probe(uint64_t physical, uint64_t *entry_out) {
+    size_t size = (size_t)(user_elf_probe_end - user_elf_probe_start);
+    user_elf_plan_t plan;
+    if (user_elf_validate(user_elf_probe_start, size, &plan) != USER_ELF_OK ||
+        plan.segment_count != 1 || plan.virtual_min != USER_CODE_BASE ||
+        plan.virtual_max > USER_CODE_BASE + PMM_PAGE_SIZE) return 0;
+    void *destination = paging_direct_pointer(physical);
+    uint32_t flags = 0;
+    if (!destination ||
+        user_elf_prepare_page(user_elf_probe_start, size, USER_CODE_BASE,
+                              destination, PMM_PAGE_SIZE, &flags) != USER_ELF_OK ||
+        flags != (USER_ELF_PF_R | USER_ELF_PF_X)) return 0;
+    *entry_out = plan.entry;
     return 1;
 }
 
@@ -48,11 +56,13 @@ __attribute__((noreturn)) void userspace_ring3_self_test(void) {
         for (;;) __asm__ volatile ("cli; hlt");
     }
 
-    if (!copy_probe(code_phys)) {
+    uint64_t entry = 0;
+    if (!load_elf_probe(code_phys, &entry)) {
         serial_write("JOSHOS_ERROR_USER_IMAGE_COPY\n");
         for (;;) __asm__ volatile ("cli; hlt");
     }
 
+    serial_write("JOSHOS_USER_ELF_LOADED\n");
     void *stack_page = paging_direct_pointer(stack_phys);
     if (!stack_page) {
         serial_write("JOSHOS_ERROR_USER_STACK_ACCESS\n");
@@ -85,5 +95,5 @@ __attribute__((noreturn)) void userspace_ring3_self_test(void) {
     gdt_set_kernel_stack((uint64_t)kernel_stack_top);
 
     serial_write("JOSHOS_RING3_ENTER\n");
-    user_enter(space.root_phys, USER_CODE_BASE, USER_STACK_TOP);
+    user_enter(space.root_phys, entry, USER_STACK_TOP);
 }
