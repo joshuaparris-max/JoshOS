@@ -36,7 +36,7 @@ All integer fields are unsigned, fixed-width, little-endian; u32 = 4 bytes, u64 
 | 16 / 0x10 | 4 | `total_size` | Required for 0.1 producer: 224 bytes. |
 | 20 / 0x14 | 4 | `flags` | Presence bits; memory map and framebuffer required. |
 | 24 / 0x18 | 4 | `firmware_type` | Producer sets 1 (legacy BIOS) or 2 (UEFI). Currently not consumed by kernel adapter. |
-| 28 / 0x1c | 4 | `boot_drive` | Legacy BIOS DL zero-extended; current UEFI producer leaves zero. Not a universal disk ID; currently not consumed. |
+| 28 / 0x1c | 4 | `boot_drive` | Legacy BIOS DL zero-extended; current UEFI producer leaves zero. Not a universal disk ID; retained for diagnostics. |
 | 32 / 0x20 | 8 | `memory_map_address` | Required nonzero physical pointer to entries. |
 | 40 / 0x28 | 4 | `memory_map_entries` | Required entry count, 1–128. |
 | 44 / 0x2c | 4 | `memory_map_entry_size` | Required entry stride in bytes; 24 for 0.1 producer. |
@@ -50,8 +50,8 @@ All integer fields are unsigned, fixed-width, little-endian; u32 = 4 bytes, u64 
 | 144 / 0x90 | 8 | `command_line_address` | Optional physical address of counted ASCII bytes. |
 | 152 / 0x98 | 4 | `command_line_length` | Optional byte count excluding NUL, 1–127 if present. |
 | 156 / 0x9c | 4 | `reserved0` | Reserved; producer zero. |
-| 160 / 0xa0 | 8 | `bootloader_name_address` | Optional physical address of counted loader-name bytes; not consumed by current kernel. |
-| 168 / 0xa8 | 4 | `bootloader_name_length` | Optional byte count excluding NUL; not consumed by current kernel. |
+| 160 / 0xa0 | 8 | `bootloader_name_address` | Optional physical address of counted loader-name bytes; copied into the kernel context. |
+| 168 / 0xa8 | 4 | `bootloader_name_length` | Optional byte count excluding NUL, 1–127 if present. |
 | 172 / 0xac | 4 | `reserved1` | Reserved; producer zero. |
 | 176 / 0xb0 | 8 | `kernel_entry` | Required nonzero virtual ELF entry address. |
 | 184 / 0xb8 | 40 | `reserved` | Five reserved u64 words; producer zero. |
@@ -92,9 +92,9 @@ All integer fields are unsigned, fixed-width, little-endian; u32 = 4 bytes, u64 
 | 4 | 0x10 | CMDLINE | Optional counted nonempty command line |
 | 5 | 0x20 | LOADER_NAME | Optional counted loader name |
 
-Required mask = 0x03; defined mask = 0x3f. Producers clear undefined bits, absent optional fields and all reserved words. Bits 6–15 are reserved for ignorable optional extensions; bits 16–31 are reserved for required capabilities. This consumer rejects every set bit in 16–31 because no extended required capability is implemented. Producers of ABI 0.1 continue clearing undefined bits. The kernel ignores unknown optional bits, reserved words and loader-name metadata.
+Required mask = 0x03; defined mask = 0x3f. Producers clear undefined bits, absent optional fields and all reserved words. Bits 6–15 are reserved for ignorable optional extensions; bits 16–31 are reserved for required capabilities. This consumer rejects every set bit in 16–31 because no extended required capability is implemented. Producers of ABI 0.1 continue clearing undefined bits. The kernel ignores unknown optional bits and reserved words.
 
-Firmware type: 1 = legacy BIOS; 2 = UEFI. Both headers define these values; the adapter does not use the value. No new field or binary change is required to document it. The boot drive is not a portable UEFI device path.
+Firmware type: 1 = legacy BIOS; 2 = UEFI. Both headers define these values; the adapter retains the producer value for diagnostics. No new field or binary change is required to document it. The boot drive is not a portable UEFI device path.
 
 Memory types: 1 usable; 2 reserved; 3 ACPI reclaimable; 4 ACPI NVS; 5 bad. Unknown types are treated as reserved by the kernel. Flags are copied without interpreting them as new memory types. BIOS translates E820; UEFI maps conventional memory to usable, ACPI reclaim/NVS and unusable memory to their respective codes, other types to reserved; current UEFI producer sets entry flags to zero.
 
@@ -106,11 +106,11 @@ The producer must keep the record, memory-map array, strings, stack, page tables
 
 Framebuffer: linear 32-bit RGB pixels, pitch in bytes; each component's size + shift must be at most 32. Producer must use non-overlapping contiguous RGB masks and provide enough mapped bytes for pitch × height, wholly below 4 GiB. Current validation checks each component and rejects overlapping RGB masks. No separate pixel-format or alpha field exists. BIOS uses VBE; UEFI uses GOP.
 
-Command line: flag clear means empty/absent, fields zero; flag set means nonzero address, 1–127 printable ASCII bytes (0x20–0x7e), no included terminator. Kernel copies the bytes and adds NUL. Loader name uses a nonempty counted printable name, excluding any trailing NUL; current producers send "JoshBootloader BIOS" or "JoshBootloader UEFI". It is informational, not a version/build identity and not currently copied/validated by the consumer. RSDP/SMBIOS are independent optional fields; if a flag is set the respective pointer must be nonzero. A clear flag means absent regardless of the field's value to the current adapter.
+Command line: flag clear means empty/absent, fields zero; flag set means nonzero address, 1–127 printable ASCII bytes (0x20–0x7e), no included terminator. Kernel copies the bytes and adds NUL. Loader name uses a nonempty counted printable name, excluding any trailing NUL; current producers send "JoshBootloader BIOS" or "JoshBootloader UEFI". It is informational, not a version/build identity. The consumer bounds and copies 1–127 printable ASCII bytes and adds NUL. RSDP/SMBIOS are independent optional fields; if a flag is set the respective pointer must be nonzero. A clear flag means absent regardless of the field's value to the current adapter.
 
 ## Version and existing acceptance behaviour
 
-For this baseline, producers set major=0, minor=1, total_size=224, all reserved fields zero. Existing field offsets and meanings are frozen; incompatible changes require a coordinated new major, optional append-only extensions require a new minor and explicit compatibility policy. Do not overload reserved fields or infer support from a higher version. The current consumer checks magic, major=0, minor>=1, total_size>=224, mandatory flags, ordered image bounds and nonzero entry. It accepts 1–128 memory entries with stride 24–4096 bytes, rejects wrapping base+length, skips empty ranges and rejects an entirely empty map. It checks framebuffer and optional table/command-line fields as described. The consumer now bounds the boot record, memory map and command-line reads to the accessible bootstrap mapping; validates the RSDP/SMBIOS minimum prefix bounds, kernel physical limit and entry-in-image range; and rejects unknown required capabilities. This does not prove physical addresses identify valid RAM, nor validate full table lengths, loader name, reserved words, or overlapping memory ranges. This is a trusted early-boot boundary, not an untrusted-input parser guarantee. P0.10/P0.14 track remaining memory-ownership and conformance tests; P0.15 tracks complete conformance/final approval.
+For this baseline, producers set major=0, minor=1, total_size=224, all reserved fields zero. Existing field offsets and meanings are frozen; incompatible changes require a coordinated new major, optional append-only extensions require a new minor and explicit compatibility policy. Do not overload reserved fields or infer support from a higher version. The current consumer checks magic, major=0, minor>=1, total_size>=224, mandatory flags, ordered image bounds and nonzero entry. It accepts 1–128 memory entries with stride 24–4096 bytes, rejects wrapping base+length, skips empty ranges and rejects an entirely empty map. It checks framebuffer and optional table/command-line fields as described. The consumer now bounds the boot record, memory map and command-line reads to the accessible bootstrap mapping; validates the RSDP/SMBIOS minimum prefix bounds, kernel physical limit and entry-in-image range; and rejects unknown required capabilities. This does not prove physical addresses identify valid RAM, nor validate full table lengths or reserved words. Overlapping memory ranges are handled by the PMM policy below. This is a trusted early-boot boundary, not an untrusted-input parser guarantee. P0.10/P0.14 track remaining memory-ownership and conformance tests; P0.15 tracks complete conformance/final approval.
 
 There are no EFI system-table, modules/initrd, entropy, boot-health, TPM/security state, firmware log, stable boot-device identity or loader-version fields in ABI 0.1. Do not reinterpret reserved words as any of these. Recovery metadata may exist separately on disk; it is not a field in this wire structure. Desktop, filesystem, syscall, networking and application ABIs are out of scope.
 
@@ -120,3 +120,29 @@ There are no EFI system-table, modules/initrd, entropy, boot-health, TPM/securit
 - Native [host and QEMU CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50580897535) passed.
 - JoshBIOS [bootloader CI](https://github.com/Parris-Tech-Services/JoshBIOS/actions/runs/50580925785) passed the legacy bridge and UEFI/recovery test steps. Current UEFI source constructs this record, captures GOP and memory map, exits boot services and jumps via the [handoff stub](https://github.com/Parris-Tech-Services/JoshBIOS/blob/main/boot/uefi/handoff.S); it is no longer just an entry scaffold. Complete pinned cross-repository conformance and physical verification remain separate tasks.
 - [Master checklist](FULL_STACK_PROGRAMMING_PLAN.md#contracts-and-boot).
+
+## Lifetime, allocator ownership and debug evidence (P0.10)
+
+The boot record's known 224-byte prefix, validated memory-map entries, command line and loader name are copied into kernel-owned storage before PMM starts. The raw prefix is diagnostic data only: its original address fields are not live pointers after handoff. Limine has no Josh wire prefix. Its metadata is converted independently. The loader must keep live bootstrap data safe until the kernel switches CR3 and stack as appropriate.
+
+Legacy stage2 places its bootstrap stack, record and tables below 1 MiB; the PMM excludes that entire low region. The current UEFI producer allocates its metadata, stack and bootstrap tables as EfiLoaderData below 4 GiB, and translates loader memory to reserved, not usable. These reservations are deliberately conservative; no early reclamation is promised. Kernel image and framebuffer ranges are explicitly excluded by PMM. ACPI/reserved/bad ranges win over overlapping usable ranges, usable ranges are merged, and the PMM clips to the mapped physical limit. The adapter's usable-MiB figure remains a raw firmware estimate, not the PMM's allocatable count. ACPI table contents are read through the kernel's bounded ACPI parser after paging ownership.
+
+A range check prevents arithmetic overflow or a read outside the declared early map; it cannot prove that a malicious firmware pointer names real RAM. The trust boundary still requires a conforming loader/firmware. Stronger physical-range provenance and exhaustive malformed-pointer recovery are separate future hardening; do not treat these checks as a hostile-firmware sandbox.
+
+## Producer/consumer field reconciliation (P0.11)
+
+| Information | BIOS producer | UEFI producer | ABI 0.1 consumer |
+|---|---|---|---|
+| Firmware type / boot drive | 1 / DL | 2 / zero | retained for diagnostics, not portable disk identity |
+| Memory map | E820 24-byte entries | final translated GetMemoryMap | bounded copy; PMM ownership policy above |
+| Framebuffer | VBE linear 32bpp | GOP 32bpp | mapped RGB geometry and disjoint masks |
+| ACPI / SMBIOS | scan legacy firmware areas | EFI configuration tables | optional physical pointers; ACPI parser handles table content |
+| Command line | boot config | boot config | counted printable ASCII or absent |
+| Loader name | JoshBootloader BIOS | JoshBootloader UEFI | validated, copied and logged; not a version |
+| EFI system table / portable device path | not present | used internally, not exported | no ABI 0.1 field |
+| Entropy / modules / initrd | not exported | not exported | deferred, no field |
+| Health / recovery | separate boot-health storage | separate boot-health storage | no wire field; do not infer healthy userspace |
+| Security / TPM / signatures | not exported | not exported | deferred, no field |
+| Build identities | source/artifact evidence | source/artifact evidence | no wire build-ID field; P0.12 defines traceability |
+
+No reserved bytes are repurposed. Future data must use a coordinated versioned extension.

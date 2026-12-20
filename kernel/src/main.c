@@ -337,6 +337,19 @@ void kmain(uint64_t loader_magic1, uint64_t loader_magic2, const void *loader_pa
     }
 
     serial_write("JOSHOS_BOOT_ADAPTER_OK\n");
+    if (boot_context.josh_raw_size == BOOT_JOSH_PREFIX_SIZE) {
+        serial_write("JOSHOS_BOOT_ABI_SNAPSHOT_OK\n");
+        serial_write("JOSHOS_BOOT_FIRMWARE_TYPE=");
+        serial_write_hex64(boot_context.firmware_type);
+        serial_write("\n");
+        if (boot_context.loader_name[0]) {
+            serial_write("JOSHOS_BOOT_LOADER=");
+            serial_write(boot_context.loader_name);
+            serial_write("\n");
+        }
+    } else {
+        serial_write("JOSHOS_BOOT_LOADER=Limine\n");
+    }
 
     if (boot_context.rsdp_phys != 0) {
         serial_write("JOSHOS_RSDP_OK\n");

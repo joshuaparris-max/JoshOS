@@ -152,6 +152,10 @@ static boot_status_t copy_memory_map(boot_context_t *context, uint64_t *usable_m
 
 boot_status_t boot_limine_context_init(boot_context_t *context) {
     if (!context) return BOOT_UNSUPPORTED_PROTOCOL;
+    context->josh_raw_size = 0;
+    context->firmware_type = 0;
+    context->boot_drive = 0;
+    context->loader_name[0] = '\0';
     if (!LIMINE_BASE_REVISION_SUPPORTED(limine_base_revision)) return BOOT_UNSUPPORTED_PROTOCOL;
     if (!framebuffer_request.response || framebuffer_request.response->framebuffer_count < 1) {
         return BOOT_NO_FRAMEBUFFER;

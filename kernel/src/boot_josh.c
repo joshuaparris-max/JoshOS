@@ -151,6 +151,21 @@ boot_status_t boot_josh_context_init(boot_context_t *context, const JoshBootInfo
         return BOOT_INVALID_BOOT_INFO;
     }
 
+    context->josh_raw_size = 0;
+    context->loader_name[0] = '\0';
+    if ((info->flags & JOSH_BOOT_FLAG_LOADER_NAME) != 0) {
+        if (info->bootloader_name_length > BOOT_LOADER_NAME_MAX ||
+            !accessible(info->bootloader_name_address, info->bootloader_name_length, accessible_limit))
+            return BOOT_INVALID_BOOT_INFO;
+        const char *name = (const char *)(uintptr_t)info->bootloader_name_address;
+        for (uint32_t i = 0; i < info->bootloader_name_length; ++i) {
+            unsigned char ch = (unsigned char)name[i];
+            if (ch < 0x20u || ch > 0x7eu) return BOOT_INVALID_BOOT_INFO;
+            context->loader_name[i] = (char)ch;
+        }
+        context->loader_name[info->bootloader_name_length] = '\0';
+    }
+
     uint64_t usable_bytes = 0;
     boot_status_t status = copy_memory_map(context, info, &usable_bytes, accessible_limit);
     if (status != BOOT_OK) return status;
@@ -193,5 +208,11 @@ boot_status_t boot_josh_context_init(boot_context_t *context, const JoshBootInfo
         (info->flags & JOSH_BOOT_FLAG_RSDP) != 0 ? info->rsdp_phys : 0;
     context->smbios_phys =
         (info->flags & JOSH_BOOT_FLAG_SMBIOS) != 0 ? info->smbios_phys : 0;
+    _Static_assert(BOOT_JOSH_PREFIX_SIZE == sizeof(JoshBootInfo), "debug prefix size");
+    const uint8_t *raw = (const uint8_t *)info;
+    for (uint32_t i = 0; i < BOOT_JOSH_PREFIX_SIZE; ++i) context->josh_raw_prefix[i] = raw[i];
+    context->josh_raw_size = BOOT_JOSH_PREFIX_SIZE;
+    context->firmware_type = info->firmware_type;
+    context->boot_drive = info->boot_drive;
     return BOOT_OK;
 }

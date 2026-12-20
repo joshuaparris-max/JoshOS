@@ -199,6 +199,28 @@ int main(void) {
     expect("minimum required fields accepted", boot_josh_context_init(&context, &info, UINT64_MAX) == BOOT_OK);
     expect("absent optionals zeroed", !context.rsdp_phys && !context.smbios_phys && !context.command_line[0]);
 
+    static const char loader_name[] = "JoshBootloader BIOS";
+    valid_info(&info, entries, framebuffer);
+    info.framebuffer.address = 0xe0000000u;
+    info.firmware_type = JOSH_FIRMWARE_LEGACY_BIOS;
+    info.boot_drive = 0x80u;
+    info.flags |= JOSH_BOOT_FLAG_LOADER_NAME;
+    info.bootloader_name_address = (uintptr_t)loader_name;
+    info.bootloader_name_length = sizeof(loader_name) - 1u;
+    expect("loader metadata accepted", boot_josh_context_init(&context, &info, UINT64_MAX) == BOOT_OK);
+    expect("loader name copied", strcmp(context.loader_name, loader_name) == 0);
+    expect("firmware and boot drive copied", context.firmware_type == JOSH_FIRMWARE_LEGACY_BIOS && context.boot_drive == 0x80u);
+    expect("raw prefix preserved", context.josh_raw_size == sizeof(info) &&
+           memcmp(context.josh_raw_prefix, &info, sizeof(info)) == 0);
+    info.magic = 0;
+    expect("snapshot independent of original storage", context.josh_raw_prefix[0] == 0x4a);
+    valid_info(&info, entries, framebuffer);
+    info.framebuffer.address = 0xe0000000u;
+    info.flags |= JOSH_BOOT_FLAG_LOADER_NAME;
+    info.bootloader_name_address = UINT64_MAX - 1;
+    info.bootloader_name_length = 8;
+    expect("overflowing loader name rejected", boot_josh_context_init(&context, &info, UINT64_MAX) == BOOT_INVALID_BOOT_INFO);
+
     if (failures) return 1;
     puts("Josh Boot Protocol adapter tests passed");
     return 0;
