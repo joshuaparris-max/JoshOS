@@ -9,6 +9,7 @@
 #include "native_session.h"
 #include "timer.h"
 #include "vfs.h"
+#include "gfx.h"
 #include <stdint.h>
 
 #define MAX_SERIAL_WRITE UINT64_C(512)
@@ -119,6 +120,35 @@ static uint64_t input_wait(uint64_t token, uint64_t address, uint64_t ticks) {
     return 1;
 }
 
+static uint32_t display_colour(uint32_t rgb) {
+    return gfx_rgb((uint8_t)(rgb >> 16), (uint8_t)(rgb >> 8), (uint8_t)rgb);
+}
+static int display_bounds(uint32_t x, uint32_t y, uint32_t w, uint32_t h) {
+    uint64_t sw = gfx_width(), sh = gfx_height();
+    return sw && sh && sw <= 4096u && sh <= 4096u && w && h &&
+        x < sw && y < sh && w <= sw - x && h <= sh - y;
+}
+static uint64_t display_rect(uint64_t token, uint64_t address) {
+    if (!token_allows(token, HANDLE_DISPLAY, HANDLE_WRITE, 0)) return JOSH_ERR_DENIED;
+    josh_display_rect_t rect;
+    if (!user_copy_from(&rect, address, sizeof(rect)) ||
+        !display_bounds(rect.x, rect.y, rect.width, rect.height)) return JOSH_ERR_INVALID;
+    gfx_rect((int)rect.x, (int)rect.y, (int)rect.width, (int)rect.height,
+             display_colour(rect.rgb));
+    return 0;
+}
+static uint64_t display_tile(uint64_t token, uint64_t address) {
+    if (!token_allows(token, HANDLE_DISPLAY, HANDLE_WRITE, 0)) return JOSH_ERR_DENIED;
+    josh_display_tile_t tile;
+    if (!user_copy_from(&tile, address, sizeof(tile)) || !tile.scale || tile.scale > 32u ||
+        !display_bounds(tile.x, tile.y, tile.scale * 8u, tile.scale * 8u)) return JOSH_ERR_INVALID;
+    for (uint32_t y = 0; y < 8u; ++y)
+        for (uint32_t x = 0; x < 8u; ++x)
+            gfx_rect((int)(tile.x + x * tile.scale), (int)(tile.y + y * tile.scale),
+                     (int)tile.scale, (int)tile.scale, display_colour(tile.pixels[y*8u+x]));
+    return 0;
+}
+
 void syscall_dispatch(syscall_frame_t *frame) {
     if (!frame || (frame->cs & 3u) != 3u || (frame->ss & 3u) != 3u) {
         serial_write("JOSHOS_ERROR_SYSCALL_NOT_RING3\n");
@@ -215,7 +245,7 @@ void syscall_dispatch(syscall_frame_t *frame) {
             frame->rax = (JOSH_SYSCALL_ABI_MAJOR << 16u) | JOSH_SYSCALL_ABI_MINOR;
             return;
         case JOSH_SYS_HANDLE_GET: {
-            if (frame->rdi < HANDLE_CONSOLE || frame->rdi == HANDLE_PCI_INVENTORY || frame->rdi > HANDLE_PROGRAM ||
+            if (frame->rdi < HANDLE_CONSOLE || frame->rdi == HANDLE_PCI_INVENTORY || frame->rdi == HANDLE_FILE || frame->rdi > HANDLE_DISPLAY ||
                 !frame->rsi || frame->rsi > 15u) { frame->rax = JOSH_ERR_INVALID; return; }
             uint64_t token = process_current_handle((handle_kind_t)frame->rdi, (uint32_t)frame->rsi);
             frame->rax = token ? token : (uint64_t)JOSH_ERR_DENIED;
@@ -273,6 +303,41 @@ void syscall_dispatch(syscall_frame_t *frame) {
             frame->rax = frame->rdx;
             return;
         }
+        case JOSH_SYS_PARENT:
+            frame->rax = process_current_parent();
+            return;
+        case JOSH_SYS_IPC_SEND: {
+            uint8_t buffer[JOSH_IPC_MAX];
+            if (!frame->rdx || frame->rdx > sizeof(buffer) ||
+                !user_copy_from(buffer, frame->rsi, frame->rdx)) {
+                frame->rax = JOSH_ERR_INVALID; return;
+            }
+            frame->rax = (uint64_t)process_current_ipc_send(frame->rdi, buffer, (uint32_t)frame->rdx);
+            return;
+        }
+        case JOSH_SYS_IPC_RECV: {
+            josh_ipc_packet_t packet;
+            uint64_t now = timer_ticks();
+            if (frame->rsi > JOSH_INPUT_MAX_TICKS || UINT64_MAX - now < frame->rsi ||
+                !user_copy_range(frame->rdi, sizeof(packet), 1)) {
+                frame->rax = JOSH_ERR_INVALID; return;
+            }
+            int64_t result = process_current_ipc_receive(&packet, now + frame->rsi);
+            if (result > 0 && !user_copy_to(frame->rdi, &packet, sizeof(packet))) result = JOSH_ERR_IO;
+            frame->rax = (uint64_t)result;
+            return;
+        }
+        case JOSH_SYS_DISPLAY_INFO:
+            if (!token_allows(frame->rdi, HANDLE_DISPLAY, HANDLE_QUERY, 0) ||
+                gfx_width() > 4096u || gfx_height() > 4096u) { frame->rax = JOSH_ERR_DENIED; return; }
+            frame->rax = (gfx_width() << 32u) | gfx_height();
+            return;
+        case JOSH_SYS_DISPLAY_RECT:
+            frame->rax = display_rect(frame->rdi, frame->rsi);
+            return;
+        case JOSH_SYS_DISPLAY_TILE:
+            frame->rax = display_tile(frame->rdi, frame->rsi);
+            return;
         default:
             frame->rax = JOSH_SYS_ERROR;
             return;

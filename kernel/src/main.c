@@ -472,7 +472,12 @@ static __attribute__((noreturn)) void kernel_after_paging(void) {
 
     serial_write("JOSHOS_BOOT_OK\n");
 
-#ifdef JOSHOS_NATIVE_SESSION
+#ifdef JOSHOS_NATIVE_DESKTOP
+    if (!native_desktop_run()) {
+        serial_write("JOSHOS_ERROR_NATIVE_DESKTOP\n");
+        halt_forever();
+    }
+#elif defined(JOSHOS_NATIVE_SESSION)
     if (!native_session_run()) {
         serial_write("JOSHOS_ERROR_NATIVE_SESSION\n");
         halt_forever();
