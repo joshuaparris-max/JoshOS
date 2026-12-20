@@ -7,10 +7,10 @@ character devices, symlinks, directories, live media and mounted/loop-backed
 images are refused before any destructive tool runs.
 
 The executor consumes the JSON plan produced by
-``iso/overlay/usr/local/lib/josh-os/installer-planner.py``.  This increment
-creates a partition table, the requested filesystems and payload markers, then
-reads them back.  Bootloader installation, package installation and first boot
-are intentionally left to later increments.
+``iso/overlay/usr/local/lib/josh-os/installer-planner.py``.  It can create a
+partition table, the requested filesystems and payload markers, and can install
+the Limine UEFI bootloader, config and native kernel payload onto the ESP of a
+prepared image.  Package installation and first boot remain later increments.
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -51,12 +52,18 @@ BIOS_BOOT_GUID = "21686148-6449-6E6F-744E-656564454649"
 
 ROOT_MARKER_PATH = "/etc/josh-os-install-marker"
 ESP_MARKER_PATH = "/JOSHOS.TXT"
+LIMINE_EFI_INSTALL_PATH = "/EFI/BOOT/BOOTX64.EFI"
+LIMINE_CONFIG_INSTALL_PATH = "/boot/limine/limine.conf"
 
 APPLY_TOOLS = (
     "qemu-img", "sfdisk", "mke2fs", "mkfs.fat", "mcopy", "mtype",
     "debugfs", "e2fsck", "dd",
 )
 VERIFY_TOOLS = ("qemu-img", "sfdisk", "mtype", "debugfs", "e2fsck", "dd")
+BOOTLOADER_TOOLS = (
+    "qemu-img", "sfdisk", "mtype", "debugfs", "e2fsck", "dd",
+    "mmd", "mdir", "mcopy",
+)
 
 
 class ExecutionError(RuntimeError):
@@ -445,7 +452,7 @@ def _validate_report_output(path, protected_paths=()):
         if not protected:
             continue
         if os.path.realpath(protected) == resolved:
-            raise GuardError("report output must not overwrite the plan or disposable image")
+            raise GuardError("report output must not overwrite an input or the disposable image")
     return raw
 
 
@@ -457,7 +464,7 @@ def _require_tools(tools):
         )
 
 
-def run_tool(args, *, input_text=None, timeout=900, extra_env=None):
+def run_tool(args, *, input_text=None, timeout=900, extra_env=None, check=True):
     environment = os.environ.copy()
     environment["LC_ALL"] = "C"
     if extra_env:
@@ -475,7 +482,7 @@ def run_tool(args, *, input_text=None, timeout=900, extra_env=None):
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise ToolError(f"could not run {args[0]}: {exc}") from exc
-    if completed.returncode != 0:
+    if check and completed.returncode != 0:
         detail = completed.stderr.strip() or completed.stdout.strip() or f"exit status {completed.returncode}"
         raise ToolError(f"{args[0]} failed: {detail}")
     return completed
@@ -709,13 +716,26 @@ def _verify_filesystems(layout, image_path, markers, workdir):
 
 
 def _base_report(layout, image_info, mode):
+    if mode == "install-bootloader":
+        deferred = [
+            "full OS or package installation",
+            "first boot, account setup and persistence verification",
+            "physical installation",
+        ]
+    else:
+        deferred = [
+            "bootloader installation and boot-entry creation",
+            "package installation or archinstall execution",
+            "first boot, account setup and persistence verification",
+            "physical installation",
+        ]
     return {
         "schema_version": SCHEMA_VERSION,
         "tool": TOOL_NAME,
         "status": "verified",
         "dry_run": False,
         "mode": mode,
-        "operations_performed": mode == "apply",
+        "operations_performed": mode in ("apply", "install-bootloader"),
         "image": {
             "path": image_info["resolved"],
             "size_bytes": layout.target_size_bytes,
@@ -743,12 +763,7 @@ def _base_report(layout, image_info, mode):
         "markers": {},
         "verification": {},
         "steps": [],
-        "deferred": [
-            "bootloader installation and boot-entry creation",
-            "package installation or archinstall execution",
-            "first boot, account setup and persistence verification",
-            "physical installation",
-        ],
+        "deferred": deferred,
     }
 
 
@@ -790,6 +805,225 @@ def _verify_existing(plan, layout, image_info, mode):
         "payload_markers": checks["payload_markers"],
         "fsck": checks["fsck"],
     }
+    return report
+
+
+def _validate_boot_file(path, description):
+    try:
+        raw = os.fspath(path)
+    except TypeError as exc:
+        raise GuardError(f"{description} path is invalid") from exc
+    if not isinstance(raw, str) or not raw or "\x00" in raw:
+        raise GuardError(f"{description} path is empty or invalid")
+    try:
+        st = os.stat(raw)
+    except OSError as exc:
+        raise GuardError(f"{description} is missing or unreadable: {raw}") from exc
+    if not stat.S_ISREG(st.st_mode):
+        raise GuardError(f"{description} must be a regular file: {raw}")
+    if st.st_size <= 0:
+        raise GuardError(f"{description} is empty: {raw}")
+    return raw, st.st_size
+
+
+def _read_prefix(path, count):
+    with open(path, "rb") as handle:
+        return handle.read(count)
+
+
+def _sha256_file(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _limine_kernel_install_path(text):
+    if not re.search(r"^\s*protocol:\s*limine\s*$", text, re.MULTILINE):
+        raise GuardError("Limine config has no 'protocol: limine' boot entry")
+    matches = re.findall(r"^\s*path:\s*boot\(\):(/\S+)\s*$", text, re.MULTILINE)
+    if not matches:
+        raise GuardError("Limine config has no boot(): kernel path")
+    unique = set(matches)
+    if len(unique) != 1:
+        raise GuardError("Limine config must select exactly one kernel path")
+    install_path = unique.pop()
+    parts = install_path.split("/")
+    if any(part in ("", ".", "..") for part in parts[1:]):
+        raise GuardError(f"unsafe kernel install path in Limine config: {install_path}")
+    if not install_path.startswith("/boot/"):
+        raise GuardError("kernel install path must be under /boot/")
+    if install_path == LIMINE_CONFIG_INSTALL_PATH or install_path == "/boot/limine":
+        raise GuardError("kernel install path collides with the Limine config path")
+    return install_path
+
+
+def _validate_boot_artifacts(limine_efi, limine_config, kernel):
+    efi_path, efi_size = _validate_boot_file(limine_efi, "Limine EFI binary")
+    if _read_prefix(efi_path, 2) != b"MZ":
+        raise GuardError("Limine EFI binary does not start with the MZ executable header")
+    config_path, config_size = _validate_boot_file(limine_config, "Limine config")
+    try:
+        config_text = Path(config_path).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise GuardError(f"could not read Limine config: {exc}") from exc
+    kernel_install_path = _limine_kernel_install_path(config_text)
+    kernel_path, kernel_size = _validate_boot_file(kernel, "kernel payload")
+    header = _read_prefix(kernel_path, 64)
+    if len(header) < 64 or header[:4] != b"\x7fELF":
+        raise GuardError("kernel payload is not an ELF file")
+    if header[4] != 2 or header[5] != 1:
+        raise GuardError("kernel payload must be 64-bit little-endian ELF")
+    if int.from_bytes(header[16:18], "little") not in (2, 3):
+        raise GuardError("kernel payload must be an executable ELF image")
+    if int.from_bytes(header[18:20], "little") != 0x3E:
+        raise GuardError("kernel payload must be x86-64")
+    return {
+        "efi": {"path": efi_path, "size_bytes": efi_size, "sha256": _sha256_file(efi_path)},
+        "config": {
+            "path": config_path,
+            "size_bytes": config_size,
+            "sha256": _sha256_file(config_path),
+            "text": config_text,
+        },
+        "kernel": {
+            "path": kernel_path,
+            "size_bytes": kernel_size,
+            "sha256": _sha256_file(kernel_path),
+        },
+        "kernel_install_path": kernel_install_path,
+    }
+
+
+def _esp_directory_exists(image_path, offset, fat_path):
+    completed = run_tool(
+        ["mdir", "-i", f"{image_path}@@{offset}", "::" + fat_path],
+        extra_env={"MTOOLS_SKIP_CHECK": "1"}, check=False,
+    )
+    return completed.returncode == 0
+
+
+def _ensure_esp_directory(image_path, offset, fat_path):
+    if not fat_path or fat_path == "/":
+        return
+    parent = fat_path.rsplit("/", 1)[0]
+    if parent:
+        _ensure_esp_directory(image_path, offset, parent)
+    if not _esp_directory_exists(image_path, offset, fat_path):
+        run_tool(
+            ["mmd", "-i", f"{image_path}@@{offset}", "::" + fat_path],
+            extra_env={"MTOOLS_SKIP_CHECK": "1"},
+        )
+
+
+def _copy_to_esp(image_path, offset, source, fat_path):
+    parent = fat_path.rsplit("/", 1)[0]
+    if parent:
+        _ensure_esp_directory(image_path, offset, parent)
+    run_tool(
+        ["mcopy", "-o", "-i", f"{image_path}@@{offset}", str(source), "::" + fat_path],
+        extra_env={"MTOOLS_SKIP_CHECK": "1"},
+    )
+
+
+def _copy_from_esp(image_path, offset, fat_path, destination):
+    run_tool(
+        ["mcopy", "-o", "-i", f"{image_path}@@{offset}", "::" + fat_path, str(destination)],
+        extra_env={"MTOOLS_SKIP_CHECK": "1"},
+    )
+
+
+def install_bootloader(plan, image_path, confirm_image_path, *, limine_efi, limine_config,
+                       kernel, bootloader="limine-uefi"):
+    """Install the Limine UEFI bootloader, config and kernel on a prepared image."""
+    _require(bootloader == "limine-uefi",
+             f"unsupported bootloader {bootloader!r}; only limine-uefi is implemented")
+    layout = validate_plan(plan)
+    _require(layout.boot_mode == "uefi",
+             "this bootloader slice supports UEFI/GPT plans only; legacy BIOS remains deferred")
+    _require(layout.partition_table == "gpt",
+             "UEFI bootloader installation requires a GPT plan")
+    try:
+        image_text = os.fspath(image_path)
+        confirm_text = os.fspath(confirm_image_path)
+    except TypeError as exc:
+        raise GuardError("disposable image and confirmation paths must be strings") from exc
+    _require(confirm_text == image_text,
+             "pass --confirm-disposable-image with the exact --disposable-image path")
+    image_info = validate_image_target(image_path, layout.target_size_bytes, writable=True)
+    _require_tools(BOOTLOADER_TOOLS)
+    _qemu_image_info(image_info["resolved"], layout.target_size_bytes)
+    artifacts = _validate_boot_artifacts(limine_efi, limine_config, kernel)
+    esp = next((partition for partition in layout.partitions
+                if partition.role == "efi-system"), None)
+    _require(esp is not None, "validated plan has no EFI System Partition")
+    total_size = sum(artifacts[key]["size_bytes"] for key in ("efi", "config", "kernel"))
+    _require(total_size <= esp.size_bytes - 8 * MIB,
+             "bootloader artifacts do not fit in the EFI System Partition")
+    precheck = _verify_existing(plan, layout, image_info, "bootloader-precheck")
+    validate_image_target(image_info["resolved"], layout.target_size_bytes, writable=True)
+
+    install_paths = {
+        "efi": LIMINE_EFI_INSTALL_PATH,
+        "config": LIMINE_CONFIG_INSTALL_PATH,
+        "kernel": artifacts["kernel_install_path"],
+    }
+    with tempfile.TemporaryDirectory(prefix="josh-installer-bootload-") as workdir:
+        for key in ("efi", "config", "kernel"):
+            _copy_to_esp(
+                image_info["resolved"], esp.start_bytes,
+                artifacts[key]["path"], install_paths[key],
+            )
+        for key in ("efi", "config", "kernel"):
+            destination = Path(workdir) / (key + ".installed")
+            _copy_from_esp(
+                image_info["resolved"], esp.start_bytes,
+                install_paths[key], destination,
+            )
+            if destination.stat().st_size != artifacts[key]["size_bytes"]:
+                raise VerificationError(f"installed {key} size did not verify")
+            if _sha256_file(destination) != artifacts[key]["sha256"]:
+                raise VerificationError(f"installed {key} content did not verify")
+
+    table_json = _read_partition_table(image_info["resolved"])
+    partition_summary = _verify_partition_table(layout, table_json)
+    completed = run_tool(
+        ["mtype", "-i", f"{image_info['resolved']}@@{esp.start_bytes}",
+         "::" + ESP_MARKER_PATH],
+        extra_env={"MTOOLS_SKIP_CHECK": "1"},
+    )
+    if completed.stdout != _marker_content(plan, "efi-system"):
+        raise VerificationError("ESP payload marker did not verify after bootloader install")
+
+    report = _base_report(layout, image_info, "install-bootloader")
+    report["partition_table"] = partition_summary
+    report["markers"] = precheck["markers"]
+    report["verification"] = {
+        "partition_table": "ok",
+        "filesystems": precheck["verification"]["filesystems"],
+        "payload_markers": precheck["verification"]["payload_markers"],
+        "fsck": precheck["verification"]["fsck"],
+        "bootloader_files": "ok",
+    }
+    report["bootloader"] = {
+        "name": bootloader,
+        "boot_entry": "UEFI fallback \\EFI\\BOOT\\BOOTX64.EFI",
+        "efi": {"path": LIMINE_EFI_INSTALL_PATH,
+                "sha256": artifacts["efi"]["sha256"],
+                "size_bytes": artifacts["efi"]["size_bytes"]},
+        "config": {"path": LIMINE_CONFIG_INSTALL_PATH,
+                   "sha256": artifacts["config"]["sha256"],
+                   "size_bytes": artifacts["config"]["size_bytes"]},
+        "kernel": {"path": artifacts["kernel_install_path"],
+                   "sha256": artifacts["kernel"]["sha256"],
+                   "size_bytes": artifacts["kernel"]["size_bytes"]},
+    }
+    report["steps"] = [
+        {"step": "verify_prepared_image", "tool": "sfdisk/mtype/debugfs/e2fsck", "ok": True},
+        {"step": "install_limine_uefi", "tool": "mmd/mcopy", "ok": True},
+        {"step": "verify_bootloader_files", "tool": "mcopy", "ok": True},
+    ]
     return report
 
 
@@ -870,6 +1104,8 @@ def summarize(report):
     )
     if report["mode"] == "apply":
         lines.append("Executed: partition table, filesystems, payload markers (disposable image only)")
+    elif report["mode"] == "install-bootloader":
+        lines.append("Executed: Limine UEFI bootloader, config and kernel payload (disposable image only)")
     else:
         lines.append("Verified read-only; no image changes performed")
     for partition in report["layout"]:
@@ -878,12 +1114,21 @@ def summarize(report):
             f"  partition {partition['number']}: {partition['role']} "
             f"{_format_bytes(partition['size_bytes'])} {filesystem}"
         )
+    if report.get("bootloader"):
+        bootloader = report["bootloader"]
+        lines.append(f"Bootloader: {bootloader['name']} at {bootloader['boot_entry']}")
+        for role in ("efi", "config", "kernel"):
+            item = bootloader[role]
+            lines.append(f"  {role}: {item['path']} sha256={item['sha256']}")
     if report.get("markers"):
         for role, marker in report["markers"].items():
             lines.append(
                 f"Marker verified: {role} {marker['path']} sha256={marker['sha256']}"
             )
-    lines.append("Deferred: bootloader, OS packages, first boot, physical installation")
+    if report["mode"] == "install-bootloader":
+        lines.append("Deferred: OS packages, first boot/account/persistence, physical installation")
+    else:
+        lines.append("Deferred: bootloader, OS packages, first boot, physical installation")
     return "\n".join(lines)
 
 
@@ -905,6 +1150,25 @@ def _build_parser():
                               help="repeat the exact --disposable-image path")
     apply_parser.add_argument("--json-out", metavar="FILE",
                               help="write the execution report to FILE ('-' for stdout; default: stdout)")
+
+    bootloader_parser = subparsers.add_parser(
+        "install-bootloader",
+        help="install a UEFI Limine bootloader, config and kernel on a prepared disposable image")
+    bootloader_parser.add_argument("--plan", required=True, help="validated planner JSON plan")
+    bootloader_parser.add_argument("--disposable-image", required=True, metavar="PATH",
+                                   help="prepared raw VM disk image file (never a block device)")
+    bootloader_parser.add_argument("--confirm-disposable-image", required=True, metavar="PATH",
+                                   help="repeat the exact --disposable-image path")
+    bootloader_parser.add_argument("--bootloader", choices=("limine-uefi",), default="limine-uefi",
+                                   help="bootloader implementation to install (default: limine-uefi)")
+    bootloader_parser.add_argument("--limine-efi", required=True, metavar="FILE",
+                                   help="Limine BOOTX64.EFI binary")
+    bootloader_parser.add_argument("--limine-config", required=True, metavar="FILE",
+                                   help="Limine limine.conf with a protocol: limine boot entry")
+    bootloader_parser.add_argument("--kernel", required=True, metavar="FILE",
+                                   help="ELF64 x86-64 kernel payload referenced by the Limine config")
+    bootloader_parser.add_argument("--json-out", metavar="FILE",
+                                   help="write the execution report to FILE ('-' for stdout; default: stdout)")
 
     verify_parser = subparsers.add_parser(
         "verify", help="read-only verification of a disposable raw image against a plan")
@@ -931,10 +1195,15 @@ def _write_report(report, json_out):
 def main(argv=None):
     args = _build_parser().parse_args(argv)
     try:
+        protected_paths = [args.plan, args.disposable_image]
+        for attribute in ("limine_efi", "limine_config", "kernel"):
+            value = getattr(args, attribute, None)
+            if value:
+                protected_paths.append(value)
         if args.json_out and args.json_out != "-":
             _validate_report_output(
                 args.json_out,
-                protected_paths=(args.plan, args.disposable_image),
+                protected_paths=tuple(protected_paths),
             )
         plan = load_plan(args.plan)
         if args.command == "apply":
@@ -942,6 +1211,16 @@ def main(argv=None):
                 plan,
                 args.disposable_image,
                 args.confirm_disposable_image,
+            )
+        elif args.command == "install-bootloader":
+            report = install_bootloader(
+                plan,
+                args.disposable_image,
+                args.confirm_disposable_image,
+                limine_efi=args.limine_efi,
+                limine_config=args.limine_config,
+                kernel=args.kernel,
+                bootloader=args.bootloader,
             )
         else:
             report = verify_plan(plan, args.disposable_image)

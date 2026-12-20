@@ -45,7 +45,7 @@ jobs:
 
       - name: Verify required tools
         run: |
-          for tool in qemu-img sfdisk mke2fs mkfs.fat mcopy mtype debugfs e2fsck dd; do
+          for tool in qemu-img sfdisk mke2fs mkfs.fat mcopy mtype mmd mdir debugfs e2fsck dd; do
             command -v "$tool" || { echo "missing required tool: $tool" >&2; exit 1; }
           done
 

@@ -1,10 +1,12 @@
 """Guardrail and disposable-image tests for the installer execution slice."""
 import copy
+import hashlib
 import importlib.util
 import json
 import os
 import shutil
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
@@ -31,8 +33,8 @@ executor = load_module("josh_installer_executor", EXECUTOR_PATH)
 planner = load_module("josh_installer_planner_for_executor", PLANNER_PATH)
 
 INTEGRATION_TOOLS = (
-    "qemu-img", "sfdisk", "mke2fs", "mkfs.fat", "mcopy", "mtype",
-    "debugfs", "e2fsck", "dd",
+    "qemu-img", "sfdisk", "mke2fs", "mkfs.fat", "mcopy", "mtype", "mmd",
+    "mdir", "debugfs", "e2fsck", "dd",
 )
 MISSING_INTEGRATION_TOOLS = [tool for tool in INTEGRATION_TOOLS if shutil.which(tool) is None]
 REQUIRE_INTEGRATION = os.environ.get("JOSH_INSTALLER_REQUIRE_INTEGRATION") == "1"
@@ -43,6 +45,25 @@ def build_plan(boot_mode="uefi"):
     plan = planner.build_plan(inventory, target="/dev/vda", boot_mode=boot_mode)
     assert plan["status"] == "plan", plan["refusals"]
     return plan
+
+
+def fake_elf64():
+    header = (
+        b"\x7fELF" + bytes([2, 1, 1, 0]) + b"\0" * 8
+        + struct.pack("<HHIQQQIHHHHHH", 2, 0x3E, 1, 0, 0, 0, 0, 64, 0, 0, 64, 0, 0)
+    )
+    return header + b"\0" * (4096 - len(header))
+
+
+def write_fake_boot_artifacts(directory):
+    root = Path(directory)
+    efi = root / "BOOTX64.EFI"
+    efi.write_bytes(b"MZ" + b"\0" * 4094)
+    config = root / "limine.conf"
+    config.write_text("protocol: limine\npath: boot():/boot/kernel\n", encoding="utf-8")
+    kernel = root / "kernel"
+    kernel.write_bytes(fake_elf64())
+    return efi, config, kernel
 
 
 class GuardrailTests(unittest.TestCase):
@@ -164,10 +185,14 @@ class GuardrailTests(unittest.TestCase):
             image.write_bytes(b"\0" * 4096)
             plan = root / "plan.json"
             plan.write_text("{}", encoding="utf-8")
-            with self.assertRaisesRegex(executor.GuardError, "overwrite the plan or disposable image"):
+            artifact = root / "kernel"
+            artifact.write_bytes(b"kernel")
+            with self.assertRaisesRegex(executor.GuardError, "overwrite an input"):
                 executor._validate_report_output(image, protected_paths=(image, plan))
-            with self.assertRaisesRegex(executor.GuardError, "overwrite the plan or disposable image"):
+            with self.assertRaisesRegex(executor.GuardError, "overwrite an input"):
                 executor._validate_report_output(plan, protected_paths=(image, plan))
+            with self.assertRaisesRegex(executor.GuardError, "overwrite an input"):
+                executor._validate_report_output(artifact, protected_paths=(image, plan, artifact))
             with self.assertRaisesRegex(executor.GuardError, "under /dev"):
                 executor._validate_report_output("/dev/sda", protected_paths=(image, plan))
             link = root / "report-link.json"
@@ -181,6 +206,62 @@ class GuardrailTests(unittest.TestCase):
                 executor._validate_report_output(good, protected_paths=(image, plan)),
                 str(good),
             )
+
+    def test_bootloader_requires_uefi_gpt_and_exact_confirmation(self):
+        uefi_plan = build_plan("uefi")
+        legacy_plan = build_plan("legacy")
+        with mock.patch.object(executor, "run_tool") as run:
+            with self.assertRaisesRegex(executor.GuardError, "UEFI/GPT"):
+                executor.install_bootloader(
+                    legacy_plan, "/tmp/selected.raw", "/tmp/selected.raw",
+                    limine_efi="/tmp/efi", limine_config="/tmp/config", kernel="/tmp/kernel",
+                )
+            run.assert_not_called()
+        with mock.patch.object(executor, "run_tool") as run:
+            with self.assertRaisesRegex(executor.GuardError, "confirm"):
+                executor.install_bootloader(
+                    uefi_plan, "/tmp/selected.raw", "/tmp/different.raw",
+                    limine_efi="/tmp/efi", limine_config="/tmp/config", kernel="/tmp/kernel",
+                )
+            run.assert_not_called()
+
+    def test_bootloader_rejects_bad_boot_artifacts(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            efi, config, kernel = write_fake_boot_artifacts(root)
+            valid = executor._validate_boot_artifacts(efi, config, kernel)
+            self.assertEqual(valid["kernel_install_path"], "/boot/kernel")
+
+            bad_efi = root / "bad-efi"
+            bad_efi.write_bytes(b"not an EFI executable")
+            with self.assertRaisesRegex(executor.GuardError, "MZ"):
+                executor._validate_boot_artifacts(bad_efi, config, kernel)
+
+            bad_kernel = root / "bad-kernel"
+            bad_kernel.write_bytes(b"not an ELF")
+            with self.assertRaisesRegex(executor.GuardError, "ELF"):
+                executor._validate_boot_artifacts(efi, config, bad_kernel)
+
+            bad_config = root / "bad-config"
+            bad_config.write_text("protocol: limine\n", encoding="utf-8")
+            with self.assertRaisesRegex(executor.GuardError, "boot\(\)"):
+                executor._validate_boot_artifacts(efi, bad_config, kernel)
+
+            traversal = root / "traversal.conf"
+            traversal.write_text(
+                "protocol: limine\npath: boot():/boot/../EFI/BOOT/BOOTX64.EFI\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(executor.GuardError, "unsafe"):
+                executor._validate_boot_artifacts(efi, traversal, kernel)
+
+            wrong_path = root / "wrong-path.conf"
+            wrong_path.write_text(
+                "protocol: limine\npath: boot():/EFI/BOOT/BOOTX64.EFI\n",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(executor.GuardError, "under /boot/"):
+                executor._validate_boot_artifacts(efi, wrong_path, kernel)
 
     def test_executor_has_no_shell_or_sudo_invocation(self):
         source = EXECUTOR_PATH.read_text(encoding="utf-8")
@@ -201,7 +282,7 @@ class DisposableImageIntegrationTests(unittest.TestCase):
                 "missing required integration tools: " + ", ".join(MISSING_INTEGRATION_TOOLS),
             )
 
-    def _save_evidence(self, plan, apply_report, verify_report):
+    def _save_evidence(self, plan, apply_report, verify_report, bootloader_report):
         directory = os.environ.get("JOSH_INSTALLER_EVIDENCE_DIR")
         if not directory:
             return
@@ -212,6 +293,8 @@ class DisposableImageIntegrationTests(unittest.TestCase):
             json.dumps(apply_report, indent=2) + "\n", encoding="utf-8")
         (evidence / "verify-report.json").write_text(
             json.dumps(verify_report, indent=2) + "\n", encoding="utf-8")
+        (evidence / "bootloader-report.json").write_text(
+            json.dumps(bootloader_report, indent=2) + "\n", encoding="utf-8")
         lines = [
             "JOSHOS installer executor CI evidence",
             f"image_size_bytes={apply_report['image']['size_bytes']}",
@@ -231,10 +314,18 @@ class DisposableImageIntegrationTests(unittest.TestCase):
             "apply_mode=" + apply_report["mode"],
             "verify_mode=" + verify_report["mode"],
             "verify_operations_performed=" + str(verify_report["operations_performed"]),
+            "bootloader=" + bootloader_report["bootloader"]["name"],
+            "bootloader_efi=" + bootloader_report["bootloader"]["efi"]["path"],
+            "bootloader_efi_sha256=" + bootloader_report["bootloader"]["efi"]["sha256"],
+            "bootloader_config=" + bootloader_report["bootloader"]["config"]["path"],
+            "bootloader_config_sha256=" + bootloader_report["bootloader"]["config"]["sha256"],
+            "kernel=" + bootloader_report["bootloader"]["kernel"]["path"],
+            "kernel_sha256=" + bootloader_report["bootloader"]["kernel"]["sha256"],
+            "bootloader_files=" + bootloader_report["verification"]["bootloader_files"],
         ]
         (evidence / "evidence.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
-    def test_cli_applies_and_verifies_uefi_gpt_plan_on_generated_raw_image(self):
+    def test_cli_applies_verifies_and_installs_bootloader_on_generated_raw_image(self):
         with tempfile.TemporaryDirectory(prefix="josh-installer-e2e-") as directory:
             work = Path(directory)
             plan = build_plan("uefi")
@@ -302,8 +393,54 @@ class DisposableImageIntegrationTests(unittest.TestCase):
             self.assertFalse(verify_report["operations_performed"])
             self.assertEqual(verify_report["verification"], apply_report["verification"])
 
-            self._save_evidence(plan, apply_report, verify_report)
+            efi, config, kernel = write_fake_boot_artifacts(work)
+            bootloader_report_path = work / "bootloader-report.json"
+            installed = subprocess.run([
+                sys.executable, str(EXECUTOR_PATH), "install-bootloader",
+                "--plan", str(plan_path),
+                "--disposable-image", str(image_path),
+                "--confirm-disposable-image", str(image_path),
+                "--bootloader", "limine-uefi",
+                "--limine-efi", str(efi),
+                "--limine-config", str(config),
+                "--kernel", str(kernel),
+                "--json-out", str(bootloader_report_path),
+            ], capture_output=True, text=True, check=False)
+            self.assertEqual(installed.returncode, 0, installed.stdout + installed.stderr)
+            bootloader_report = json.loads(
+                bootloader_report_path.read_text(encoding="utf-8"))
+            self.assertEqual(bootloader_report["status"], "verified")
+            self.assertEqual(bootloader_report["mode"], "install-bootloader")
+            self.assertTrue(bootloader_report["operations_performed"])
+            self.assertEqual(bootloader_report["bootloader"]["name"], "limine-uefi")
+            self.assertEqual(
+                bootloader_report["bootloader"]["boot_entry"],
+                "UEFI fallback \\EFI\\BOOT\\BOOTX64.EFI",
+            )
+            self.assertEqual(bootloader_report["bootloader"]["efi"]["path"],
+                             "/EFI/BOOT/BOOTX64.EFI")
+            self.assertEqual(bootloader_report["bootloader"]["config"]["path"],
+                             "/boot/limine/limine.conf")
+            self.assertEqual(bootloader_report["bootloader"]["kernel"]["path"],
+                             "/boot/kernel")
+            self.assertEqual(bootloader_report["verification"]["bootloader_files"], "ok")
+            self.assertEqual(
+                bootloader_report["bootloader"]["efi"]["sha256"],
+                hashlib.sha256(efi.read_bytes()).hexdigest(),
+            )
+            self.assertEqual(
+                bootloader_report["bootloader"]["config"]["sha256"],
+                hashlib.sha256(config.read_bytes()).hexdigest(),
+            )
+            self.assertEqual(
+                bootloader_report["bootloader"]["kernel"]["sha256"],
+                hashlib.sha256(kernel.read_bytes()).hexdigest(),
+            )
+            self.assertIn("Bootloader: limine-uefi", installed.stderr)
+
+            self._save_evidence(plan, apply_report, verify_report, bootloader_report)
             print("JOSHOS_INSTALL_EXECUTION_VERIFIED")
+            print("JOSHOS_BOOTLOADER_INSTALL_VERIFIED")
             print("JOSHOS_MARKER_VERIFIED role=root path=/etc/josh-os-install-marker")
             print("JOSHOS_MARKER_VERIFIED role=efi-system path=/JOSHOS.TXT")
 
