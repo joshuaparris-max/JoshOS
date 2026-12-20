@@ -34,7 +34,7 @@ planner = load_module("josh_installer_planner_for_executor", PLANNER_PATH)
 
 INTEGRATION_TOOLS = (
     "qemu-img", "sfdisk", "mke2fs", "mkfs.fat", "mcopy", "mtype", "mmd",
-    "mdir", "debugfs", "e2fsck", "dd",
+    "mdir", "fsck.fat", "debugfs", "e2fsck", "dd",
 )
 MISSING_INTEGRATION_TOOLS = [tool for tool in INTEGRATION_TOOLS if shutil.which(tool) is None]
 REQUIRE_INTEGRATION = os.environ.get("JOSH_INSTALLER_REQUIRE_INTEGRATION") == "1"
@@ -367,7 +367,8 @@ class DisposableImageIntegrationTests(unittest.TestCase):
                              {"efi-system": "ok", "root": "ok"})
             self.assertEqual(apply_report["verification"]["payload_markers"],
                              {"efi-system": "ok", "root": "ok"})
-            self.assertEqual(apply_report["verification"]["fsck"], {"root": "ok"})
+            self.assertEqual(apply_report["verification"]["fsck"],
+                             {"efi-system": "ok", "root": "ok"})
             self.assertEqual(
                 apply_report["markers"]["root"]["content"],
                 executor._marker_content(plan, "root"),

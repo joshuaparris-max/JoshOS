@@ -57,11 +57,11 @@ LIMINE_CONFIG_INSTALL_PATH = "/boot/limine/limine.conf"
 
 APPLY_TOOLS = (
     "qemu-img", "sfdisk", "mke2fs", "mkfs.fat", "mcopy", "mtype",
-    "debugfs", "e2fsck", "dd",
+    "fsck.fat", "debugfs", "e2fsck", "dd",
 )
-VERIFY_TOOLS = ("qemu-img", "sfdisk", "mtype", "debugfs", "e2fsck", "dd")
+VERIFY_TOOLS = ("qemu-img", "sfdisk", "mtype", "fsck.fat", "debugfs", "e2fsck", "dd")
 BOOTLOADER_TOOLS = (
-    "qemu-img", "sfdisk", "mtype", "debugfs", "e2fsck", "dd",
+    "qemu-img", "sfdisk", "mtype", "fsck.fat", "debugfs", "e2fsck", "dd",
     "mmd", "mdir", "mcopy",
 )
 
@@ -650,7 +650,7 @@ def _create_filesystems(layout, image_path, markers):
         if partition.role == "efi-system":
             block_count_kib = partition.size_bytes // 1024
             run_tool([
-                "mkfs.fat", "-F", "32", "-I", "-n", "JOSHOS_ESP",
+                "mkfs.fat", "-F", "32", "-s", "8", "-I", "-n", "JOSHOS_ESP",
                 "-h", str(partition.start_sector),
                 "--offset", str(partition.start_sector),
                 image_path,
@@ -697,6 +697,13 @@ def _verify_filesystems(layout, image_path, markers, workdir):
             )
             if completed.stdout != markers["efi-system"]["content"]:
                 raise VerificationError("EFI System Partition marker content did not verify")
+            esp_slice = Path(workdir) / "efi-partition.raw"
+            _extract_partition(image_path, partition, esp_slice)
+            fsck = run_tool(["fsck.fat", "-n", str(esp_slice)])
+            if "Warning" in fsck.stdout or "Warning" in fsck.stderr:
+                raise VerificationError("EFI System Partition fsck reported warnings")
+            checks["fsck"]["efi-system"] = "ok"
+            esp_slice.unlink()
             checks["filesystems"]["efi-system"] = "ok"
             checks["payload_markers"]["efi-system"] = "ok"
         elif partition.role == "root":
