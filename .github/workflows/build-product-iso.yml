@@ -25,6 +25,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
       - name: Validate product scripts
         run: |
@@ -63,7 +65,7 @@ jobs:
             -v "$PWD:/work" \
             -w /work \
             archlinux:latest \
-            bash -lc 'pacman -Syu --noconfirm archiso git && bash ./scripts/build-iso.sh'
+            bash -lc 'pacman -Syu --noconfirm archiso git python && git config --global --add safe.directory /work && bash ./scripts/build-iso.sh'
 
       - name: Take ownership of build output
         run: sudo chown -R "$(id -u):$(id -g)" out

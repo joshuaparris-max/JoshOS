@@ -22,6 +22,7 @@ for pkg in $(cat iso/wayland.packages); do
   grep -qxF "$pkg" "$profile/packages.x86_64" || echo "$pkg" >> "$profile/packages.x86_64"
 done
 cp -a iso/overlay/. "$root/"
+find "$root/usr/local" -type d -name __pycache__ -prune -exec rm -rf {} +
 rm -rf "$root/etc/lightdm" "$root/etc/chromium" "$root/usr/share/xsessions"
 rm -f "$root/etc/sudoers.d/10-josh-os-live" "$root/usr/share/applications/josh-os-browser.desktop" \
   "$root/usr/local/bin/"{josh-os-browser*,josh-youtube-acceptance} \
