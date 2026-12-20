@@ -1,5 +1,6 @@
 #include "gdt.h"
 #include "paging.h"
+#include "smp.h"
 #include <stdint.h>
 
 #define DOUBLE_FAULT_STACK_SIZE 16384u
@@ -39,7 +40,9 @@ static uint64_t gdt[7] __attribute__((aligned(16)));
 static tss64_t tss __attribute__((aligned(16)));
 static uint8_t double_fault_stack[DOUBLE_FAULT_STACK_SIZE] __attribute__((aligned(16)));
 
-static void build_tss_descriptor(uint64_t base, uint32_t limit) {
+static uint64_t ap_gdt[SMP_MAX_CPUS][7] __attribute__((aligned(16)));
+static tss64_t ap_tss[SMP_MAX_CPUS] __attribute__((aligned(16)));
+static void build_tss_descriptor(uint64_t *table, uint64_t base, uint32_t limit) {
     uint64_t descriptor = 0;
     descriptor |= (uint64_t)(limit & 0xFFFFu);
     descriptor |= (base & 0xFFFFu) << 16;
@@ -47,29 +50,14 @@ static void build_tss_descriptor(uint64_t base, uint32_t limit) {
     descriptor |= UINT64_C(0x89) << 40;
     descriptor |= ((uint64_t)(limit >> 16) & 0x0Fu) << 48;
     descriptor |= ((base >> 24) & 0xFFu) << 56;
-    gdt[3] = descriptor;
-    gdt[4] = base >> 32;
+    table[3] = descriptor;
+    table[4] = base >> 32;
 }
 
-int gdt_init(void) {
-    /*
-     * Long mode ignores base/limit for normal code and data segments, but the
-     * descriptors still need valid types. The TSS descriptor remains fully
-     * significant and points at Josh-owned storage.
-     */
-    gdt[0] = 0;
-    gdt[1] = UINT64_C(0x00209A0000000000);
-    gdt[2] = UINT64_C(0x0000920000000000);
-    gdt[5] = UINT64_C(0x0000F20000000000);
-    gdt[6] = UINT64_C(0x0020FA0000000000);
-
-    tss.ist1 = (uint64_t)(uintptr_t)(double_fault_stack + sizeof(double_fault_stack));
-    tss.iomap_base = (uint16_t)sizeof(tss);
-    build_tss_descriptor((uint64_t)(uintptr_t)&tss, (uint32_t)(sizeof(tss) - 1));
-
+static int load_cpu_gdt(uint64_t *table) {
     gdtr_t gdtr = {
-        .limit = (uint16_t)(sizeof(gdt) - 1),
-        .base = (uint64_t)(uintptr_t)gdt
+        .limit = (uint16_t)(7u * sizeof(uint64_t) - 1),
+        .base = (uint64_t)(uintptr_t)table
     };
 
     __asm__ volatile (
@@ -102,6 +90,42 @@ int gdt_init(void) {
     return cs == GDT_KERNEL_CODE_SELECTOR && tr == GDT_TSS_SELECTOR;
 }
 
+int gdt_init(void) {
+    /*
+     * Long mode ignores base/limit for normal code and data segments, but the
+     * descriptors still need valid types. The TSS descriptor remains fully
+     * significant and points at Josh-owned storage.
+     */
+    gdt[0] = 0;
+    gdt[1] = UINT64_C(0x00209A0000000000);
+    gdt[2] = UINT64_C(0x0000920000000000);
+    gdt[5] = UINT64_C(0x0000F20000000000);
+    gdt[6] = UINT64_C(0x0020FA0000000000);
+
+    tss.ist1 = (uint64_t)(uintptr_t)(double_fault_stack + sizeof(double_fault_stack));
+    tss.iomap_base = (uint16_t)sizeof(tss);
+    build_tss_descriptor(gdt, (uint64_t)(uintptr_t)&tss, (uint32_t)(sizeof(tss) - 1));
+
+    return load_cpu_gdt(gdt);
+}
+
+
+
+int gdt_init_ap(uint32_t index, uint64_t stack_top, uint64_t fault_top) {
+    if (index >= SMP_MAX_CPUS || !stack_top || !fault_top) return 0;
+    uint64_t *table = ap_gdt[index];
+    tss64_t *local = &ap_tss[index];
+    table[0] = 0;
+    table[1] = UINT64_C(0x00209a0000000000);
+    table[2] = UINT64_C(0x0000920000000000);
+    table[5] = UINT64_C(0x0000f20000000000);
+    table[6] = UINT64_C(0x0020fa0000000000);
+    local->rsp0 = stack_top;
+    local->ist1 = fault_top;
+    local->iomap_base = (uint16_t)sizeof(*local);
+    build_tss_descriptor(table, (uint64_t)(uintptr_t)local, (uint32_t)(sizeof(*local) - 1u));
+    return load_cpu_gdt(table);
+}
 
 int gdt_guard_exception_stack(void) {
     uint64_t base;

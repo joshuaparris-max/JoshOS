@@ -1,5 +1,27 @@
 #include "pmm.h"
 #include <stdint.h>
+#include "spinlock.h"
+
+/* Host fixtures run unprivileged; kernel callers also mask local interrupts.
+ * Lock order: heap -> PMM, never reverse. Initialization is boot-only. */
+static spinlock_t allocator_lock = SPINLOCK_INIT;
+static uint64_t allocator_acquire(void) {
+#if __STDC_HOSTED__
+    spin_lock(&allocator_lock);
+    return 0;
+#else
+    return spin_lock_irqsave(&allocator_lock);
+#endif
+}
+static void allocator_release(uint64_t flags) {
+#if __STDC_HOSTED__
+    (void)flags;
+    spin_unlock(&allocator_lock);
+#else
+    spin_unlock_irqrestore(&allocator_lock, flags);
+#endif
+}
+
 
 #define PMM_MIN_PHYSICAL UINT64_C(0x00100000)
 #define PMM_MAX_RANGES 4096u
@@ -168,7 +190,7 @@ pmm_status_t pmm_init(const boot_context_t *boot) {
     return PMM_OK;
 }
 
-uint64_t pmm_alloc_frames(uint32_t frame_count) {
+static uint64_t alloc_frames_unlocked(uint32_t frame_count) {
     if (!initialised || frame_count == 0 ||
         frame_count > free_frames) {
         return PMM_INVALID_FRAME;
@@ -188,11 +210,19 @@ uint64_t pmm_alloc_frames(uint32_t frame_count) {
     return PMM_INVALID_FRAME;
 }
 
+
+uint64_t pmm_alloc_frames(uint32_t frame_count) {
+    uint64_t flags = allocator_acquire();
+    uint64_t result = alloc_frames_unlocked(frame_count);
+    allocator_release(flags);
+    return result;
+}
+
 uint64_t pmm_alloc_frame(void) {
     return pmm_alloc_frames(1);
 }
 
-pmm_status_t pmm_free_frames(uint64_t frame, uint32_t frame_count) {
+static pmm_status_t free_frames_unlocked(uint64_t frame, uint32_t frame_count) {
     if (!initialised || frame_count == 0 ||
         (frame & (PMM_PAGE_SIZE - 1u)) != 0) {
         return PMM_INVALID_FREE;
@@ -213,17 +243,33 @@ pmm_status_t pmm_free_frames(uint64_t frame, uint32_t frame_count) {
     return PMM_OK;
 }
 
+
+pmm_status_t pmm_free_frames(uint64_t frame, uint32_t frame_count) {
+    uint64_t flags = allocator_acquire();
+    pmm_status_t result = free_frames_unlocked(frame, frame_count);
+    allocator_release(flags);
+    return result;
+}
+
 pmm_status_t pmm_free_frame(uint64_t frame) {
     return pmm_free_frames(frame, 1);
 }
 
-pmm_stats_t pmm_stats(void) {
+static pmm_stats_t stats_unlocked(void) {
     return (pmm_stats_t){
         .total_frames = total_frames,
         .free_frames = free_frames,
         .allocated_frames = total_frames - free_frames,
         .free_range_count = free_range_count
     };
+}
+
+
+pmm_stats_t pmm_stats(void) {
+    uint64_t flags = allocator_acquire();
+    pmm_stats_t result = stats_unlocked();
+    allocator_release(flags);
+    return result;
 }
 
 int pmm_self_test(uint32_t count) {

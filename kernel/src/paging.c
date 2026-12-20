@@ -1,5 +1,6 @@
 #include "paging.h"
 #include "pmm.h"
+#include "spinlock.h"
 #include <stdint.h>
 
 #define PAGE_SIZE UINT64_C(0x1000)
@@ -41,6 +42,7 @@ static uint64_t direct_limit;
 static uint64_t mmio_next = MMIO_BASE;
 static int temp_mapped;
 static uint64_t stack_next = STACK_WINDOW_BASE;
+static spinlock_t stack_lock = SPINLOCK_INIT;
 static uint64_t user_roots[USER_SPACE_CAPACITY];
 
 static int user_root_slot(uint64_t root) {
@@ -396,6 +398,7 @@ static int chunk_needs_4k_mapping(
     uint64_t phys
 ) {
     uint64_t end = phys + HUGE_PAGE_SIZE;
+    if (phys == 0 && boot->physical_memory_offset == 0) return 1;
     if (ranges_overlap(
             phys, end, boot->kernel_phys_start, boot->kernel_phys_end)) {
         return 1;
@@ -798,7 +801,7 @@ int paging_verify_guarded_stack(uint64_t base, uint32_t pages) {
 
 /* Bounded single-core, kernel-lifetime stack arena. Dead thread slots reuse
  * their stack. The two virtual guard pages have no backing frames. */
-paging_status_t paging_alloc_guarded_stack(uint32_t pages, uint64_t *base_out) {
+static paging_status_t alloc_guarded_stack_unlocked(uint32_t pages, uint64_t *base_out) {
     if (!active_boot || !base_out || !pages || pages > 64u) return PAGING_BAD_ARGUMENT;
     uint64_t span = ((uint64_t)pages + 2u) * PAGE_SIZE;
     if (span > STACK_WINDOW_LIMIT - stack_next) return PAGING_WINDOW_EXHAUSTED;
@@ -834,6 +837,56 @@ paging_status_t paging_alloc_guarded_stack(uint32_t pages, uint64_t *base_out) {
     stack_next += span;
     *base_out = base;
     return PAGING_OK;
+}
+
+paging_status_t paging_alloc_guarded_stack(uint32_t pages, uint64_t *base_out) {
+    uint64_t flags = spin_lock_irqsave(&stack_lock);
+    paging_status_t status = alloc_guarded_stack_unlocked(pages, base_out);
+    spin_unlock_irqrestore(&stack_lock, flags);
+    return status;
+}
+
+/* PMM excludes sub-1 MiB memory. Select a fully usable conventional page,
+ * avoiding reserved overlaps, IVT/BDA, VGA/ROM and the EBDA vicinity. */
+uint64_t paging_find_ap_bootstrap_page(void) {
+    if (!active_boot || kernel_space.root_phys > UINT32_MAX) return 0;
+    for (uint64_t page = UINT64_C(0x7f000); page >= UINT64_C(0x10000); page -= PAGE_SIZE) {
+        int usable = 0, reserved = 0;
+        for (uint32_t i = 0; i < active_boot->memory_map_count; ++i) {
+            const boot_memory_region_t *m = &active_boot->memory_map[i];
+            if (!m->length || UINT64_MAX - m->base < m->length) continue;
+            uint64_t end = m->base + m->length;
+            if (m->type == BOOT_MEMORY_USABLE && m->base <= page && end >= page + PAGE_SIZE)
+                usable = 1;
+            if (m->type != BOOT_MEMORY_USABLE && ranges_overlap(page, page + PAGE_SIZE, m->base, end))
+                reserved = 1;
+        }
+        if (usable && !reserved && paging_direct_pointer(page)) return page;
+    }
+    return 0;
+}
+
+paging_status_t paging_ap_bootstrap_mapping(uint64_t phys, int executable) {
+    if (!active_boot || !phys || phys >= UINT64_C(0x100000) ||
+        (phys & (PAGE_SIZE - 1u))) return PAGING_BAD_ARGUMENT;
+    paging_status_t status = map_4k_flags(active_boot, kernel_space.root_phys,
+        phys, phys, executable ? 0 : PAGE_RW | PAGE_NX, 1);
+    if (status == PAGING_OK)
+        __asm__ volatile ("invlpg (%0)" :: "r"(phys) : "memory");
+    return status;
+}
+
+void paging_release_ap_bootstrap_mapping(uint64_t phys) {
+    if (!active_boot || !phys) return;
+    if (!active_boot->physical_memory_offset) {
+        (void)paging_ap_bootstrap_mapping(phys, 0);
+        return;
+    }
+    uint64_t *pte;
+    if (pte_for_virtual(active_boot, kernel_space.root_phys, phys, 0, &pte) == PAGING_OK) {
+        *pte = 0;
+        __asm__ volatile ("invlpg (%0)" :: "r"(phys) : "memory");
+    }
 }
 
 int paging_address_space_self_test(void) {
