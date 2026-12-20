@@ -3,6 +3,7 @@ name: Build Josh OS Native Kernel
 on:
   push:
     branches: [main]
+    tags: ['native-v*']
     paths:
       - '.github/workflows/build.yml'
       - 'GNUmakefile'
@@ -61,3 +62,48 @@ jobs:
             JoshOS-0.1-x86_64.iso
             JoshOS-0.1-x86_64.iso.sha256
           if-no-files-found: error
+
+  publish-release:
+    needs: build-and-boot
+    if: startsWith(github.ref, 'refs/tags/native-v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download the boot-tested native ISO
+        uses: actions/download-artifact@v4
+        with:
+          name: JoshOS-0.1-x86_64
+          path: dist
+
+      - name: Verify the ISO checksum
+        run: |
+          cd dist
+          sha256sum -c JoshOS-0.1-x86_64.iso.sha256
+
+      - name: Publish native-kernel release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          notes="release-notes.md"
+          {
+            printf 'Boot-tested ISO for the native Josh kernel.\n\n'
+            printf 'Verification run: %s/%s/actions/runs/%s\n' "${GITHUB_SERVER_URL}" "${GITHUB_REPOSITORY}" "${GITHUB_RUN_ID}"
+            printf 'Commit: %s\n\n' "${GITHUB_SHA}"
+            printf 'Host protocol tests, BIOS boot smoke, keyboard IRQ, exception-fault and Ring 3 syscall tests passed before upload.\n\n'
+            printf '```\n'
+            cat dist/JoshOS-0.1-x86_64.iso.sha256
+            printf '```\n'
+          } > "$notes"
+          assets=(dist/JoshOS-0.1-x86_64.iso dist/JoshOS-0.1-x86_64.iso.sha256)
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" "${assets[@]}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "JoshOS Native Kernel ${TAG}" \
+              --notes-file "$notes"
+          fi
