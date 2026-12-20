@@ -4,6 +4,7 @@
 #include "paging.h"
 #include "pmm.h"
 #include "serial.h"
+#include "syscall.h"
 #include "user_elf.h"
 #include <stdint.h>
 
@@ -103,5 +104,6 @@ __attribute__((noreturn)) void userspace_ring3_self_test(void) {
     gdt_set_kernel_stack((uint64_t)kernel_stack_top);
 
     serial_write("JOSHOS_RING3_ENTER\n");
+    syscall_enable_boot_probe(space.root_phys);
     user_enter(space.root_phys, entry, USER_STACK_TOP);
 }
