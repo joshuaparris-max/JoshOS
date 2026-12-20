@@ -3,6 +3,8 @@
 #include "gdt.h"
 #include "serial.h"
 #include "panic.h"
+#include "process.h"
+#include "scheduler.h"
 #include <stdint.h>
 
 #define IDT_ENTRIES 256
@@ -79,6 +81,13 @@ static volatile int panic_entered;
 
 __attribute__((noreturn)) void exception_dispatch(exception_frame_t *frame) {
     __asm__ volatile ("cli");
+    if ((frame->cs & 3u) == 3u &&
+        process_mark_fault_current(frame->vector, frame->error_code)) {
+        serial_write("JOSHOS_PROCESS_FAULT_VECTOR=");
+        serial_write_hex64(frame->vector);
+        serial_write("\nJOSHOS_PROCESS_FAULT_OK\n");
+        scheduler_exit_current();
+    }
     if (panic_entered) {
         serial_write("JOSHOS_PANIC_REENTERED\n");
         halt_forever();

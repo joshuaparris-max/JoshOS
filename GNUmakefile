@@ -79,6 +79,12 @@ smoke: $(IMAGE).iso
 	grep -q JOSHOS_PROCESS_RSP0_SWITCH_OK boot.log
 	grep -q JOSHOS_PROCESS_LIFECYCLE_OK boot.log
 	grep -q JOSHOS_PROCESS_OBJECT_OK boot.log
+	grep -q JOSHOS_PROCESS_EXIT_OK boot.log
+	grep -q JOSHOS_PROCESS_EXIT_TO_SCHEDULER_OK boot.log
+	grep -q JOSHOS_PROCESS_WAIT_REAP_OK boot.log
+	grep -q JOSHOS_PROCESS_FAULT_OK boot.log
+	grep -q JOSHOS_PROCESS_CPL3_FAULT_OK boot.log
+	grep -q JOSHOS_PROCESS_LIFECYCLE_SELFTEST_OK boot.log
 	grep -q JOSHOS_HEAP_OK boot.log
 	grep -q JOSHOS_HEAP_SELF_TEST_OK boot.log
 	grep -q JOSHOS_PCI_OK boot.log

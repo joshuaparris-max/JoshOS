@@ -54,12 +54,7 @@ static __attribute__((noreturn)) void thread_trampoline(void) {
     }
 
     thread->entry(thread->argument);
-    thread->state = THREAD_DEAD;
-
-    for (;;) {
-        scheduler_yield();
-        __asm__ volatile ("hlt");
-    }
+    scheduler_exit_current();
 }
 
 static uint64_t prepare_initial_stack(thread_t *thread) {
@@ -227,6 +222,34 @@ void scheduler_yield(void) {
     next->switches++;
     current = next;
     context_switch(&previous->saved_rsp, next->saved_rsp);
+}
+
+__attribute__((noreturn)) void scheduler_exit_current(void) {
+    if (!current) {
+        serial_write("JOSHOS_ERROR_SCHEDULER_NO_CURRENT\n");
+        for (;;) __asm__ volatile ("cli; hlt");
+    }
+
+    thread_t *previous = current;
+    previous->state = THREAD_DEAD;
+
+    thread_t *next = next_runnable();
+    if (!next) {
+        serial_write("JOSHOS_ERROR_SCHEDULER_NO_TASK\n");
+        for (;;) __asm__ volatile ("cli; hlt");
+    }
+
+    if (paging_activate_address_space(next->address_space_root) != PAGING_OK) {
+        serial_write("JOSHOS_ERROR_SCHEDULER_ADDRESS_SPACE\n");
+        for (;;) __asm__ volatile ("cli; hlt");
+    }
+    gdt_set_kernel_stack(next->kernel_stack_top);
+
+    next->state = THREAD_RUNNING;
+    next->switches++;
+    current = next;
+    context_switch(&previous->saved_rsp, next->saved_rsp);
+    for (;;) __asm__ volatile ("cli; hlt");
 }
 
 uint64_t scheduler_current_thread_id(void) {

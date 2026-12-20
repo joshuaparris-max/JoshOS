@@ -2,12 +2,17 @@
 #include "cpu.h"
 #include "gdt.h"
 #include "paging.h"
+#include "pmm.h"
 #include "scheduler.h"
 #include "serial.h"
+#include "userspace.h"
 #include <stddef.h>
 #include <stdint.h>
 
 #define CR3_ADDRESS_MASK UINT64_C(0x000ffffffffff000)
+#define USER_CODE_BASE UINT64_C(0x0000400000400000)
+#define USER_STACK_BASE UINT64_C(0x00007fffffffd000)
+#define USER_STACK_TOP (USER_STACK_BASE + PMM_PAGE_SIZE)
 
 struct process {
     uint64_t pid;
@@ -19,6 +24,9 @@ struct process {
     uint64_t thread_id;
     thread_entry_t entry;
     void *argument;
+    uint8_t user_mode;
+    uint64_t user_entry;
+    uint64_t user_stack_top;
 };
 
 static process_t processes[PROCESS_MAX];
@@ -33,6 +41,20 @@ static void clear_process(process_t *process) {
     process->thread_id = 0;
     process->entry = 0;
     process->argument = 0;
+    process->user_mode = 0;
+    process->user_entry = 0;
+    process->user_stack_top = 0;
+}
+
+static process_t *find_by_thread_id(uint64_t thread_id) {
+    if (thread_id == 0) return 0;
+    for (uint32_t i = 0; i < PROCESS_MAX; ++i) {
+        if (processes[i].state != PROCESS_UNUSED &&
+            processes[i].thread_id == thread_id) {
+            return &processes[i];
+        }
+    }
+    return 0;
 }
 
 static void process_thread_entry(void *argument) {
@@ -42,9 +64,40 @@ static void process_thread_entry(void *argument) {
     }
 
     process->state = PROCESS_RUNNING;
+    if (process->user_mode) {
+        if (!process->user_entry || !process->user_stack_top) {
+            process->state = PROCESS_FAULTED;
+            process->exit_status = 0;
+            return;
+        }
+        user_enter(process->address_space.root_phys,
+                   process->user_entry,
+                   process->user_stack_top);
+    }
+
     process->entry(process->argument);
     process->state = PROCESS_EXITED;
     process->exit_status = 0;
+}
+
+static process_status_t start_process_task(process_t *process) {
+    uint64_t thread_id = 0;
+    if (!scheduler_create_task_thread(
+            process_thread_entry, process,
+            process->address_space.root_phys, &thread_id)) {
+        return PROCESS_SCHEDULER_ERROR;
+    }
+
+    thread_info_t thread_info;
+    if (!scheduler_thread_info(thread_id, &thread_info)) {
+        return PROCESS_SCHEDULER_ERROR;
+    }
+
+    process->pid = thread_id;
+    process->thread_id = thread_id;
+    process->kernel_stack_base = thread_info.kernel_stack_base;
+    process->kernel_stack_top = thread_info.kernel_stack_top;
+    return PROCESS_OK;
 }
 
 void process_init(void) {
@@ -80,26 +133,52 @@ process_status_t process_create(
     process->argument = argument;
     process->state = PROCESS_READY;
 
-    uint64_t thread_id = 0;
-    if (!scheduler_create_task_thread(
-            process_thread_entry, process,
-            process->address_space.root_phys, &thread_id)) {
+    process_status_t status = start_process_task(process);
+    if (status != PROCESS_OK) {
         (void)paging_destroy_user_address_space(&process->address_space);
         clear_process(process);
-        return PROCESS_SCHEDULER_ERROR;
+        return status;
     }
 
-    thread_info_t thread_info;
-    if (!scheduler_thread_info(thread_id, &thread_info)) {
+    *process_out = process;
+    return PROCESS_OK;
+}
+
+process_status_t process_create_user(
+    uint64_t entry,
+    uint64_t user_stack_top,
+    process_t **process_out
+) {
+    if (!entry || !user_stack_top || !process_out) return PROCESS_BAD_ARGUMENT;
+    *process_out = 0;
+
+    process_t *process = 0;
+    for (uint32_t i = 0; i < PROCESS_MAX; ++i) {
+        if (processes[i].state == PROCESS_UNUSED) {
+            process = &processes[i];
+            break;
+        }
+    }
+    if (!process) return PROCESS_TABLE_FULL;
+
+    clear_process(process);
+    if (paging_create_user_address_space(&process->address_space) != PAGING_OK) {
+        clear_process(process);
+        return PROCESS_PAGING_ERROR;
+    }
+
+    process->user_mode = 1;
+    process->user_entry = entry;
+    process->user_stack_top = user_stack_top;
+    process->state = PROCESS_READY;
+
+    process_status_t status = start_process_task(process);
+    if (status != PROCESS_OK) {
         (void)paging_destroy_user_address_space(&process->address_space);
         clear_process(process);
-        return PROCESS_SCHEDULER_ERROR;
+        return status;
     }
 
-    process->pid = thread_id;
-    process->thread_id = thread_id;
-    process->kernel_stack_base = thread_info.kernel_stack_base;
-    process->kernel_stack_top = thread_info.kernel_stack_top;
     *process_out = process;
     return PROCESS_OK;
 }
@@ -113,7 +192,8 @@ process_status_t process_destroy(process_t *process) {
     if (!process || process->state == PROCESS_UNUSED) {
         return PROCESS_BAD_ARGUMENT;
     }
-    if (process->state != PROCESS_EXITED) {
+    if (process->state != PROCESS_EXITED &&
+        process->state != PROCESS_FAULTED) {
         return PROCESS_NOT_EXITED;
     }
 
@@ -131,6 +211,40 @@ process_status_t process_destroy(process_t *process) {
 
     clear_process(process);
     return PROCESS_OK;
+}
+
+process_status_t process_wait(process_t *process, uint64_t *status_out) {
+    if (!process || process->state == PROCESS_UNUSED) {
+        return PROCESS_BAD_ARGUMENT;
+    }
+    if (process->thread_id == scheduler_current_thread_id()) {
+        return PROCESS_BAD_ARGUMENT;
+    }
+
+    while (process->state == PROCESS_READY ||
+           process->state == PROCESS_RUNNING) {
+        scheduler_yield();
+    }
+
+    if (status_out) *status_out = process->exit_status;
+    return PROCESS_OK;
+}
+
+int process_mark_exit_current(uint64_t status) {
+    process_t *process = find_by_thread_id(scheduler_current_thread_id());
+    if (!process || process->state != PROCESS_RUNNING) return 0;
+    process->state = PROCESS_EXITED;
+    process->exit_status = status;
+    return 1;
+}
+
+int process_mark_fault_current(uint64_t vector, uint64_t error_code) {
+    process_t *process = find_by_thread_id(scheduler_current_thread_id());
+    if (!process || process->state != PROCESS_RUNNING) return 0;
+    process->state = PROCESS_FAULTED;
+    process->exit_status =
+        (vector << 32) | (error_code & UINT64_C(0xffffffff));
+    return 1;
 }
 
 process_status_t process_get_info(
@@ -238,6 +352,134 @@ int process_self_test(void) {
 
     serial_write("JOSHOS_PROCESS_OBJECT_OK\n");
     return 1;
+}
+
+static const uint8_t process_exit_program[] = {
+    0x48, 0xc7, 0xc0, 0x02, 0x00, 0x00, 0x00, /* mov $JOSH_SYS_EXIT, %rax */
+    0x48, 0xc7, 0xc7, 0x2a, 0x00, 0x00, 0x00, /* mov $0x2a, %rdi */
+    0xcd, 0x80,                               /* int $0x80 */
+    0x0f, 0x0b                                /* ud2 fallback */
+};
+
+static const uint8_t process_fault_program[] = {
+    0x0f, 0x0b                                /* ud2 */
+};
+
+static int create_user_test_process(
+    const uint8_t *code,
+    size_t code_length,
+    process_t **process_out,
+    uint64_t *code_frame_out,
+    uint64_t *stack_frame_out
+) {
+    if (!code || !process_out || !code_frame_out || !stack_frame_out) return 0;
+    if (code_length > PMM_PAGE_SIZE) return 0;
+
+    uint64_t code_frame = pmm_alloc_frame();
+    uint64_t stack_frame = pmm_alloc_frame();
+    if (code_frame == UINT64_MAX || stack_frame == UINT64_MAX) {
+        if (code_frame != UINT64_MAX) (void)pmm_free_frame(code_frame);
+        if (stack_frame != UINT64_MAX) (void)pmm_free_frame(stack_frame);
+        return 0;
+    }
+
+    uint8_t *code_page = paging_direct_pointer(code_frame);
+    uint8_t *stack_page = paging_direct_pointer(stack_frame);
+    if (!code_page || !stack_page) {
+        (void)pmm_free_frame(code_frame);
+        (void)pmm_free_frame(stack_frame);
+        return 0;
+    }
+    for (size_t i = 0; i < PMM_PAGE_SIZE; ++i) {
+        code_page[i] = 0;
+        stack_page[i] = 0;
+    }
+    for (size_t i = 0; i < code_length; ++i) {
+        code_page[i] = code[i];
+    }
+
+    process_t *process = 0;
+    if (process_create_user(USER_CODE_BASE, USER_STACK_TOP, &process) != PROCESS_OK) {
+        (void)pmm_free_frame(code_frame);
+        (void)pmm_free_frame(stack_frame);
+        return 0;
+    }
+
+    paging_address_space_t *space = process_address_space(process);
+    if (!space ||
+        paging_map_user_page(space, USER_CODE_BASE, code_frame, 0, 1) != PAGING_OK ||
+        paging_map_user_page(space, USER_STACK_BASE, stack_frame, 1, 0) != PAGING_OK) {
+        return 0;
+    }
+
+    *process_out = process;
+    *code_frame_out = code_frame;
+    *stack_frame_out = stack_frame;
+    return 1;
+}
+
+static void release_user_test_process(
+    process_t *process,
+    uint64_t code_frame,
+    uint64_t stack_frame
+) {
+    if (process) (void)process_destroy(process);
+    if (code_frame != UINT64_MAX) (void)pmm_free_frame(code_frame);
+    if (stack_frame != UINT64_MAX) (void)pmm_free_frame(stack_frame);
+}
+
+int process_lifecycle_self_test(void) {
+    if (process_live_count() != 0) return 0;
+
+    process_t *process = 0;
+    uint64_t code_frame = UINT64_MAX;
+    uint64_t stack_frame = UINT64_MAX;
+    if (!create_user_test_process(
+            process_exit_program, sizeof(process_exit_program),
+            &process, &code_frame, &stack_frame)) {
+        return 0;
+    }
+
+    uint64_t exit_status = 0;
+    if (process_wait(process, &exit_status) != PROCESS_OK ||
+        exit_status != 0x2au) {
+        return 0;
+    }
+    process_info_t info;
+    if (process_get_info(process, &info) != PROCESS_OK ||
+        info.state != PROCESS_EXITED ||
+        info.exit_status != 0x2au) {
+        return 0;
+    }
+    if (process_destroy(process) != PROCESS_OK) return 0;
+    (void)pmm_free_frame(code_frame);
+    (void)pmm_free_frame(stack_frame);
+    if (process_live_count() != 0) return 0;
+
+    serial_write("JOSHOS_PROCESS_EXIT_TO_SCHEDULER_OK\n");
+    serial_write("JOSHOS_PROCESS_WAIT_REAP_OK\n");
+
+    code_frame = UINT64_MAX;
+    stack_frame = UINT64_MAX;
+    process = 0;
+    if (!create_user_test_process(
+            process_fault_program, sizeof(process_fault_program),
+            &process, &code_frame, &stack_frame)) {
+        return 0;
+    }
+
+    uint64_t fault_status = 0;
+    if (process_wait(process, &fault_status) != PROCESS_OK ||
+        process_get_info(process, &info) != PROCESS_OK ||
+        info.state != PROCESS_FAULTED ||
+        (fault_status >> 32) != 6u) {
+        return 0;
+    }
+    release_user_test_process(process, code_frame, stack_frame);
+
+    serial_write("JOSHOS_PROCESS_CPL3_FAULT_OK\n");
+    serial_write("JOSHOS_PROCESS_LIFECYCLE_SELFTEST_OK\n");
+    return process_live_count() == 0;
 }
 
 const char *process_status_string(process_status_t status) {

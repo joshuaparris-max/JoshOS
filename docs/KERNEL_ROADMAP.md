@@ -228,15 +228,17 @@ USB HID is a later major milestone rather than being hidden inside “mouse supp
 - [x] **UN-20261024-152-0209** per-thread kernel stack;
 - [x] **UN-20261024-152-0210** process/address-space object;
 - [x] **UN-20261024-152-0211** user-mode transition;
-- [ ] **UN-20261024-152-0212** process lifecycle;
-- [ ] **UN-20261024-152-0213** wait/exit;
+- [x] **UN-20261024-152-0212** process lifecycle;
+- [x] **UN-20261024-152-0213** wait/exit;
 - [ ] **UN-20261024-152-0214** basic signals/events only if the Josh process model needs them.
 
 Verified on current main: `scheduler_create_kernel_thread()` creates kernel threads with guarded 16 KiB stacks; the cooperative scheduler and `context_switch.S` passed the boot scheduler self-test and the Phase 7 per-CPU independent-work proof ([scheduler.c](../kernel/src/scheduler.c), [context_switch.S](../kernel/src/context_switch.S), [Phase 7 CI run 50601146596](https://github.com/joshuaparris-max/JoshOS/actions/runs/50601146596)). The address-space object itself is verified by [P4.09](FULL_STACK_PROGRAMMING_PLAN.md#phase-4--virtual-memory), and Ring 3 entry, syscalls and successful exit are verified by the [ELF bootstrap CI run 50580897535](https://github.com/joshuaparris-max/JoshOS/actions/runs/50580897535).
 
 The process/task boundary now includes a `process_t` object owning a user address space, pid/thread identity, guarded kernel-stack reference, lifecycle state and exit status. `scheduler_create_task_thread()` carries the task's address-space root, and the scheduler activates the next task's CR3 and per-CPU TSS `rsp0` during context switching. The boot self-test creates two tasks with distinct address spaces, runs each through both roots and stacks across yields, verifies lifecycle transitions and destroys both cleanly ([PR #80](https://github.com/joshuaparris-max/JoshOS/pull/80), [CI run 50604445200](https://github.com/joshuaparris-max/JoshOS/actions/runs/50604445200)); markers: `JOSHOS_PROCESS_CR3_SWITCH_OK`, `JOSHOS_PROCESS_RSP0_SWITCH_OK`, `JOSHOS_PROCESS_LIFECYCLE_OK`, `JOSHOS_PROCESS_OBJECT_OK`.
 
-**P10.10 blocker — user-task lifecycle and fault containment still missing.** Tasks now carry distinct address spaces and per-task CR3/TSS state, but they are kernel-mode entries only. There is no user-mode process entry under the scheduler, no syscall exit-to-scheduler/wait/reap path (`JOSH_SYS_EXIT` still halts the CPU), and no CPL3 fault containment/recovery. P10.07, P10.08 and P10.10 remain open; no parallel process model was invented.
+The lifecycle boundary now supports user-mode process entry under the scheduler, `JOSH_SYS_EXIT` routing to `scheduler_exit_current()`, blocking `process_wait()` followed by `process_destroy()` reaping, and minimal CPL3 fault containment into `PROCESS_FAULTED`. The boot self-test runs a real user program that exits with status `0x2a`, verifies wait/reap and scheduler continuation, then runs a user `ud2` program and verifies the fault is contained and the scheduler resumes ([PR #86](https://github.com/joshuaparris-max/JoshOS/pull/86), [CI run 50606035606](https://github.com/joshuaparris-max/JoshOS/actions/runs/50606035606)); markers: `JOSHOS_PROCESS_EXIT_OK`, `JOSHOS_PROCESS_EXIT_TO_SCHEDULER_OK`, `JOSHOS_PROCESS_WAIT_REAP_OK`, `JOSHOS_PROCESS_FAULT_OK`, `JOSHOS_PROCESS_CPL3_FAULT_OK`, `JOSHOS_PROCESS_LIFECYCLE_SELFTEST_OK`.
+
+**P10.10 remains open — two-task end-to-end proof still required.** Single-user-task exit/wait/reap and CPL3 fault containment are verified, but a single end-to-end run of two isolated user tasks with distinct address spaces, interleaved scheduling, exit and fault recovery is not yet claimed. Signals/events, interrupt-enabled preemption and general fault recovery remain out of scope.
 
 Define the process model before copying POSIX by habit.
 
