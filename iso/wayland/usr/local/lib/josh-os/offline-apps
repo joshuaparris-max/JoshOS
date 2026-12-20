@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""Read-only static app origins on loopback; no network fetch or upload API."""
+import hashlib
+import http.server
+import json
+import mimetypes
+from pathlib import Path
+import signal
+import sys
+import threading
+import time
+import urllib.request
+from urllib.parse import urlsplit
+
+ROOT = Path("/opt/josh-os/apps")
+CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+       "img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self'; "
+       "worker-src 'self'; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; "
+       "base-uri 'none'; form-action 'none'")
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    def setup(self):
+        super().setup()
+        self.connection.settimeout(5)
+
+    def do_GET(self):
+        app = self.server.app
+        if self.headers.get("Host") != f"127.0.0.1:{app['port']}":
+            self.send_error(403)
+            return
+        path = urlsplit(self.path).path
+        name = "index.html" if path == "/" else path.removeprefix("/")
+        if name not in app["files"]:
+            self.send_error(404)
+            return
+        data = (self.server.root / app["id"] / name).read_bytes()
+        kind = {"js": "text/javascript", "webmanifest": "application/manifest+json"}.get(
+            name.rsplit(".", 1)[-1], mimetypes.guess_type(name)[0] or "text/plain")
+        self.send_response(200)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Content-Security-Policy", CSP)
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cache-Control", "no-cache")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, *_):
+        pass
+
+
+def load(root):
+    return json.loads((root / "installed.json").read_text())["apps"]
+
+
+def probe(root):
+    for app in load(root):
+        for name, expected in app["files"].items():
+            url = f'http://127.0.0.1:{app["port"]}/{name}'
+            for attempt in range(20):
+                try:
+                    with urllib.request.urlopen(url, timeout=2) as response:
+                        if response.headers["Content-Security-Policy"] != CSP:
+                            raise RuntimeError("missing CSP")
+                        if hashlib.sha256(response.read()).hexdigest() != expected:
+                            raise RuntimeError(f"invalid bundled bytes: {name}")
+                    break
+                except OSError:
+                    if attempt == 19:
+                        raise
+                    time.sleep(0.5)
+        print(f'JOSHOS_OFFLINE_APP_FILES_OK {app["id"]}', flush=True)
+
+
+def main(root):
+    servers = []
+    done = threading.Event()
+    for app in load(root):
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", app["port"]), Handler)
+        server.app, server.root = app, root
+        servers.append(server)
+    signal.signal(signal.SIGTERM, lambda *_: done.set())
+    signal.signal(signal.SIGINT, lambda *_: done.set())
+    for server in servers:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        done.wait()
+    finally:
+        for server in servers:
+            server.shutdown()
+            server.server_close()
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--probe"]:
+        probe(ROOT)
+    else:
+        main(ROOT)

@@ -1,0 +1,16 @@
+[Unit]
+Description=JoshOS bundled offline applications
+After=local-fs.target
+[Service]
+ExecStart=/usr/bin/python /usr/local/lib/josh-os/offline-apps
+DynamicUser=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+Restart=on-failure
+[Install]
+WantedBy=multi-user.target

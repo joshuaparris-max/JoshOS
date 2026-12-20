@@ -32,6 +32,9 @@ stage=persistence
 echo "JOSHOS_STAGE $stage"
 test -f /run/josh-os-persistence-active
 findmnt -M /home/josh
+stage=offline-apps
+echo "JOSHOS_STAGE $stage"
+timeout 90s python /usr/local/lib/josh-os/offline-apps --probe
 stage=https
 echo "JOSHOS_STAGE $stage"
 deadline=$((SECONDS + 120))
