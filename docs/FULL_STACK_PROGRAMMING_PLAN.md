@@ -321,10 +321,10 @@ The ambition is to push the Josh-owned boundary downward over time without compr
   - [ ] **P21.06** — **UN-20261024-152-0370** laptop lid/battery model later.
   - [ ] **P21.07** — **UN-20261024-152-0371** wake events.
   - [ ] **P21.08** — Verify controlled shutdown and reboot in QEMU; test suspend/resume on supported hardware separately.
-- [ ] **Phase 22 — Installer:** Disk installation. Permanent installation and boot without USB remain. **Detailed tasks:** [Product roadmap](product/ROADMAP.md), [Power-on-to-desktop roadmap](POWER_ON_TO_DESKTOP_ROADMAP.md).
-  - **Subtasks: 0/7 checked.** Source: [Product roadmap](product/ROADMAP.md); [Product experience roadmap](product/OS_EXPERIENCE_ROADMAP.md) P5/P10.
-  - [ ] **P22.01** — Define explicit supported installation targets, minimum space and boot mode.
-  - [ ] **P22.02** — Build read-only disk inventory and explicit user approval for the exact target; never assume or erase the host disk.
+- [ ] **Phase 22 — Installer:** Disk installation. Partial — a read-only target-definition, inventory and approval planner is merged; partition/filesystem execution, bootloader installation and first-boot proof remain. **Detailed tasks:** [Product roadmap](product/ROADMAP.md), [Power-on-to-desktop roadmap](POWER_ON_TO_DESKTOP_ROADMAP.md).
+  - **Subtasks: 2/7 checked.** Source: [Product roadmap](product/ROADMAP.md); [Product experience roadmap](product/OS_EXPERIENCE_ROADMAP.md) P5/P10.
+  - [x] **P22.01** — Define explicit supported installation targets, minimum space and boot mode. — planner validation (GPT/MBR vs UEFI/legacy, 20 GiB root minimum, 512 MiB ESP) in [product CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50598721953)
+  - [x] **P22.02** — Build read-only disk inventory and explicit user approval for the exact target; never assume or erase the host disk. — read-only lsblk/fixture inventory, live-device and removable refusal, explicit reuse gates; no execution path
   - [ ] **P22.03** — Implement partition/filesystem creation and verified installation onto a disposable VM disk.
   - [ ] **P22.04** — Install bootloader and boot entry for supported BIOS/UEFI modes.
   - [ ] **P22.05** — Verify first boot with USB removed, account/session setup and persistence.
