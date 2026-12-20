@@ -8,6 +8,7 @@
 #include "scheduler.h"
 #include "serial.h"
 #include "userspace.h"
+#include "user_elf.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -15,6 +16,7 @@
 #define USER_CODE_BASE UINT64_C(0x0000400000400000)
 #define USER_STACK_BASE UINT64_C(0x00007fffffffd000)
 #define USER_STACK_TOP (USER_STACK_BASE + PMM_PAGE_SIZE)
+#define PROCESS_IMAGE_MAX_PAGES 128u
 
 struct process {
     uint64_t pid;
@@ -29,6 +31,9 @@ struct process {
     uint8_t user_mode;
     uint64_t user_entry;
     uint64_t user_stack_top;
+    handle_table_t handles;
+    uint32_t owned_count;
+    uint64_t owned_frames[PROCESS_IMAGE_MAX_PAGES + 1u];
 };
 
 static process_t processes[PROCESS_MAX];
@@ -50,6 +55,8 @@ static void clear_process(process_t *process) {
     process->user_mode = 0;
     process->user_entry = 0;
     process->user_stack_top = 0;
+    handle_reset(&process->handles);
+    process->owned_count = 0;
 }
 
 static process_t *find_by_thread_id(uint64_t thread_id) {
@@ -61,6 +68,12 @@ static process_t *find_by_thread_id(uint64_t thread_id) {
         }
     }
     return 0;
+}
+
+int process_current_has_right(handle_kind_t kind, uint32_t rights) {
+    process_t *process = find_by_thread_id(scheduler_current_thread_id());
+    return process && process->user_mode && process->state == PROCESS_RUNNING &&
+        handle_has_right(&process->handles, kind, rights);
 }
 
 static void process_thread_entry(void *argument) {
@@ -192,6 +205,121 @@ process_status_t process_create_user(
     return PROCESS_OK;
 }
 
+/* The existing paging layer owns page tables, not leaf frames. Destroy
+ * the inactive space before freeing loader-owned frames. Failed cleanup
+ * quarantines the process slot rather than reusing live memory. */
+static process_status_t release_process_image(process_t *process) {
+    if (process->address_space.root_phys &&
+        paging_destroy_user_address_space(&process->address_space) != PAGING_OK)
+        return PROCESS_PAGING_ERROR;
+    while (process->owned_count) {
+        uint64_t frame = process->owned_frames[process->owned_count - 1u];
+        if (pmm_free_frame(frame) != PMM_OK) return PROCESS_PAGING_ERROR;
+        --process->owned_count;
+    }
+    return PROCESS_OK;
+}
+
+process_status_t process_spawn_elf(const void *image, size_t size,
+    uint32_t console_rights, uint32_t input_rights, process_t **process_out) {
+    if (!process_out) return PROCESS_BAD_ARGUMENT;
+    *process_out = 0;
+    uint64_t owner = scheduler_current_thread_id();
+    if (!owner || (owner >> 32) || !image || !size) return PROCESS_BAD_ARGUMENT;
+    if ((console_rights & ~HANDLE_WRITE) ||
+        (input_rights & ~(HANDLE_READ | HANDLE_QUERY))) return PROCESS_AUTHORITY_ERROR;
+
+    user_elf_plan_t plan;
+    if (user_elf_validate(image, size, &plan) != USER_ELF_OK)
+        return PROCESS_BAD_IMAGE;
+    uint64_t total_pages = 0;
+    /* Validate the entire load plan and reserve a guard below the stack
+     * before allocating or publishing anything. */
+    for (uint16_t i = 0; i < plan.segment_count; ++i) {
+        user_elf_segment_t segment;
+        if (user_elf_segment(image, size, i, &segment) != USER_ELF_OK)
+            return PROCESS_BAD_IMAGE;
+        uint64_t first = segment.virtual_address & ~(PMM_PAGE_SIZE - 1u);
+        uint64_t end = (segment.virtual_address + segment.memory_size +
+                        PMM_PAGE_SIZE - 1u) & ~(PMM_PAGE_SIZE - 1u);
+        if (end > USER_STACK_BASE - PMM_PAGE_SIZE) return PROCESS_BAD_IMAGE;
+        uint64_t pages = (end - first) / PMM_PAGE_SIZE;
+        if (pages > PROCESS_IMAGE_MAX_PAGES - total_pages)
+            return PROCESS_IMAGE_LIMIT;
+        total_pages += pages;
+    }
+
+    process_t *process = 0;
+    for (uint32_t i = 0; i < PROCESS_MAX; ++i)
+        if (processes[i].state == PROCESS_UNUSED) { process = &processes[i]; break; }
+    if (!process) return PROCESS_TABLE_FULL;
+    clear_process(process);
+    process->state = PROCESS_BUILDING;
+    process_status_t status = PROCESS_PAGING_ERROR;
+    if (paging_create_user_address_space(&process->address_space) != PAGING_OK)
+        goto fail;
+    for (uint16_t i = 0; i < plan.segment_count; ++i) {
+        user_elf_segment_t segment;
+        if (user_elf_segment(image, size, i, &segment) != USER_ELF_OK) {
+            status = PROCESS_BAD_IMAGE;
+            goto fail;
+        }
+        uint64_t first = segment.virtual_address & ~(PMM_PAGE_SIZE - 1u);
+        uint64_t end = (segment.virtual_address + segment.memory_size +
+                        PMM_PAGE_SIZE - 1u) & ~(PMM_PAGE_SIZE - 1u);
+        for (uint64_t va = first; va < end; va += PMM_PAGE_SIZE) {
+            uint64_t frame = pmm_alloc_frame();
+            if (frame == UINT64_MAX) { status = PROCESS_NO_MEMORY; goto fail; }
+            process->owned_frames[process->owned_count++] = frame;
+            void *page = paging_direct_pointer(frame);
+            uint32_t perms = 0;
+            if (!page || user_elf_prepare_page(image, size, va, page,
+                    PMM_PAGE_SIZE, &perms) != USER_ELF_OK) {
+                status = PROCESS_BAD_IMAGE;
+                goto fail;
+            }
+            if (paging_map_user_page(&process->address_space, va, frame,
+                    !!(perms & USER_ELF_PF_W), !!(perms & USER_ELF_PF_X)) != PAGING_OK) {
+                status = PROCESS_PAGING_ERROR;
+                goto fail;
+            }
+        }
+    }
+    uint64_t stack_frame = pmm_alloc_frame();
+    if (stack_frame == UINT64_MAX) { status = PROCESS_NO_MEMORY; goto fail; }
+    process->owned_frames[process->owned_count++] = stack_frame;
+    uint64_t *stack_page = paging_direct_pointer(stack_frame);
+    if (!stack_page) { status = PROCESS_PAGING_ERROR; goto fail; }
+    for (uint32_t i = 0; i < PMM_PAGE_SIZE / 8u; ++i) stack_page[i] = 0;
+    if (paging_map_user_page(&process->address_space, USER_STACK_BASE,
+                             stack_frame, 1, 0) != PAGING_OK) {
+        status = PROCESS_PAGING_ERROR;
+        goto fail;
+    }
+    if ((console_rights && !handle_grant(&process->handles, HANDLE_CONSOLE, console_rights)) ||
+        (input_rights && !handle_grant(&process->handles, HANDLE_INPUT, input_rights))) {
+        status = PROCESS_AUTHORITY_ERROR;
+        goto fail;
+    }
+    process->user_mode = 1;
+    process->user_entry = plan.entry;
+    process->user_stack_top = USER_STACK_TOP;
+    /* Only this cooperative BSP owns construction. IRQs never schedule CPL0.
+     * No ready task exists until every segment and authority check passed. */
+    process->state = PROCESS_READY;
+    status = start_process_task(process);
+    if (status != PROCESS_OK) {
+        process->state = PROCESS_BUILDING;
+        goto fail;
+    }
+    *process_out = process;
+    return PROCESS_OK;
+fail:
+    if (release_process_image(process) != PROCESS_OK) return PROCESS_PAGING_ERROR;
+    clear_process(process);
+    return status;
+}
+
 paging_address_space_t *process_address_space(process_t *process) {
     if (!process || process->state == PROCESS_UNUSED) return 0;
     return &process->address_space;
@@ -212,12 +340,7 @@ process_status_t process_destroy(process_t *process) {
         return PROCESS_NOT_EXITED;
     }
 
-    if (process->address_space.root_phys != 0) {
-        if (paging_destroy_user_address_space(&process->address_space) != PAGING_OK) {
-            return PROCESS_PAGING_ERROR;
-        }
-    }
-
+    if (release_process_image(process) != PROCESS_OK) return PROCESS_PAGING_ERROR;
     clear_process(process);
     return PROCESS_OK;
 }
@@ -627,6 +750,9 @@ const char *process_status_string(process_status_t status) {
         case PROCESS_PAGING_ERROR: return "address-space error";
         case PROCESS_SCHEDULER_ERROR: return "scheduler task error";
         case PROCESS_NOT_EXITED: return "process still live";
+        case PROCESS_BAD_IMAGE: return "invalid executable";
+        case PROCESS_IMAGE_LIMIT: return "executable page limit";
+        case PROCESS_AUTHORITY_ERROR: return "invalid initial authority";
         default: return "unknown process error";
     }
 }
