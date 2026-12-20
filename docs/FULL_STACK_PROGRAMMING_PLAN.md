@@ -23,7 +23,7 @@ The ambition is to push the Josh-owned boundary downward over time without compr
 
 ## Progress checklist — all 38 phases
 
-**Evidence checkpoint: 20 December 2026.** **6/38 phases fully checked; 130/465 phase subtasks checked.** These are task counts, not percentages of engineering effort. Phase boxes now close only when every listed required subtask is checked; earlier first-milestone successes remain recorded in their nested tasks (including phases 1 and 11). Checked subtasks retain the detailed roadmap's recorded status or cite verified evidence. Unchecked includes partial, not yet implemented, and not yet reconciled; it does not imply that no code exists. Existing original task IDs are preserved; Pn.xx are stable master checklist references, not new duplicate engineering work. Use the linked source roadmaps for detailed requirements and keep this consolidated checklist reconciled with them. Physical validation is separate from QEMU. Phase 37 is optional. Product and integration gates below are separate and are not included in the phase subtask count.
+**Evidence checkpoint: 20 December 2026.** **6/38 phases fully checked; 142/465 phase subtasks checked.** These are task counts, not percentages of engineering effort. Phase boxes now close only when every listed required subtask is checked; earlier first-milestone successes remain recorded in their nested tasks (including phases 1 and 11). Checked subtasks retain the detailed roadmap's recorded status or cite verified evidence. Unchecked includes partial, not yet implemented, and not yet reconciled; it does not imply that no code exists. Existing original task IDs are preserved; Pn.xx are stable master checklist references, not new duplicate engineering work. Use the linked source roadmaps for detailed requirements and keep this consolidated checklist reconciled with them. Physical validation is separate from QEMU. Phase 37 is optional. Product and integration gates below are separate and are not included in the phase subtask count.
 
 ### Contracts and boot
 
@@ -144,12 +144,12 @@ The ambition is to push the Josh-owned boundary downward over time without compr
   - [ ] **P7.08** — **UN-20261024-152-0164** cross-CPU signalling.
   - [ ] **P7.09** — **UN-20261024-152-0165** SMP-safe allocator and scheduler work.
   - [ ] **P7.10** — Boot with multiple virtual CPUs and prove independent work executes on application processors.
-- [ ] **Phase 8 — Device model:** PCI/PCIe enumeration + driver matching. Partial — device discovery/driver framework needs complete native acceptance. **Detailed tasks:** [Kernel K7](KERNEL_ROADMAP.md).
-  - **Subtasks: 0/7 checked.** Source: [Kernel roadmap](KERNEL_ROADMAP.md) K7.
-  - [ ] **P8.01** — **UN-20261024-152-0177** PCI/PCIe enumeration.
-  - [ ] **P8.02** — **UN-20261024-152-0178** BAR parsing.
+- [ ] **Phase 8 — Device model:** PCI/PCIe enumeration + driver matching. Partial — PCI enumeration, BAR parsing and device/driver matching are verified; the full resource model, userspace inventory, ownership rules and a complete QEMU device matrix remain. **Detailed tasks:** [Kernel K7](KERNEL_ROADMAP.md).
+  - **Subtasks: 3/7 checked.** Source: [Kernel roadmap](KERNEL_ROADMAP.md) K7.
+  - [x] **P8.01** — **UN-20261024-152-0177** PCI/PCIe enumeration. — [native PCI CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50598077646)
+  - [x] **P8.02** — **UN-20261024-152-0178** BAR parsing. — BAR-decode host tests in the same run
   - [ ] **P8.03** — **UN-20261024-152-0179** MMIO/PIO resource model.
-  - [ ] **P8.04** — **UN-20261024-152-0180** device/driver matching.
+  - [x] **P8.04** — **UN-20261024-152-0180** device/driver matching. — e1000 and AHCI PCI matching in [native storage CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50598323835)
   - [ ] **P8.05** — **UN-20261024-152-0181** structured device tree/inventory exposed to userspace later.
   - [ ] **P8.06** — **UN-20261024-152-0182** clear ownership/lifetime rules.
   - [ ] **P8.07** — Verify native PCI/device inventory, resource bounds and driver matching against a QEMU device matrix.
@@ -199,19 +199,19 @@ The ambition is to push the Josh-owned boundary downward over time without compr
   - [ ] **P12.08** — **UN-20261024-152-0242** recovery/rescue target.
   - [ ] **P12.09** — Map multiple ELF PT_LOAD segments with correct page permissions, BSS, guarded stack and failure cleanup.
   - [ ] **P12.10** — Launch native init from a validated image and verify service startup, supervision and failure handling.
-- [ ] **Phase 13 — Storage:** QEMU block driver + partitions + filesystem. Block/VFS groundwork exists; persistent native file create/edit/reboot test still required. **Detailed tasks:** [Kernel K12](KERNEL_ROADMAP.md).
-  - **Subtasks: 0/12 checked.** Source: [Kernel roadmap](KERNEL_ROADMAP.md) K12.
-  - [ ] **P13.01** — **UN-20261024-152-0252** block-device API.
-  - [ ] **P13.02** — **UN-20261024-152-0253** PCI storage discovery.
-  - [ ] **P13.03** — **UN-20261024-152-0254** one QEMU-friendly storage driver.
-  - [ ] **P13.04** — **UN-20261024-152-0255** AHCI.
+- [ ] **Phase 13 — Storage:** QEMU block driver + partitions + filesystem. Partial — block API, PCI storage discovery, AHCI driver/runtime, partition parsing, VFS/mounts, caching and flush semantics are verified; NVMe I/O, the filesystem decision and the persistent cross-reboot file proof remain. **Detailed tasks:** [Kernel K12](KERNEL_ROADMAP.md).
+  - **Subtasks: 9/12 checked.** Source: [Kernel roadmap](KERNEL_ROADMAP.md) K12.
+  - [x] **P13.01** — **UN-20261024-152-0252** block-device API. — block tests in [native CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50598323835)
+  - [x] **P13.02** — **UN-20261024-152-0253** PCI storage discovery. — PCI storage classification (PR #44) and AHCI discovery in the same run
+  - [x] **P13.03** — **UN-20261024-152-0254** one QEMU-friendly storage driver. — AHCI QEMU driver
+  - [x] **P13.04** — **UN-20261024-152-0255** AHCI. — AHCI read/write/FLUSH/readback smoke in the same run
   - [ ] **P13.05** — **UN-20261024-152-0256** NVMe.
-  - [ ] **P13.06** — **UN-20261024-152-0257** partition parsing.
+  - [x] **P13.06** — **UN-20261024-152-0257** partition parsing. — partition parser and host tests
   - [ ] **P13.07** — **UN-20261024-152-0258** filesystem decision.
-  - [ ] **P13.08** — **UN-20261024-152-0259** VFS.
-  - [ ] **P13.09** — **UN-20261024-152-0260** mounts.
-  - [ ] **P13.10** — **UN-20261024-152-0261** caching.
-  - [ ] **P13.11** — **UN-20261024-152-0262** write ordering and flush semantics.
+  - [x] **P13.08** — **UN-20261024-152-0259** VFS. — VFS/tmpfs host tests
+  - [x] **P13.09** — **UN-20261024-152-0260** mounts. — root and /data mount tests
+  - [x] **P13.10** — **UN-20261024-152-0261** caching. — block-cache hit/write-through/invalidate/flush tests
+  - [x] **P13.11** — **UN-20261024-152-0262** write ordering and flush semantics. — cache flush tests and AHCI FLUSH/readback markers
   - [ ] **P13.12** — Create, edit and read back a native file across a VM reboot on a disposable disk; verify corruption and flush behavior.
 - [ ] **Phase 14 — Files/security model:** Handles + capabilities/permissions. Native file handles, permissions, capability isolation and negative tests remain. **Detailed tasks:** [Kernel K13](KERNEL_ROADMAP.md), [Kernel K19](KERNEL_ROADMAP.md).
   - **Subtasks: 0/16 checked.** Source: [Kernel roadmap](KERNEL_ROADMAP.md) K13, K19.
