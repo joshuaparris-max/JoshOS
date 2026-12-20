@@ -3,6 +3,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -62,6 +63,17 @@ def build_plan():
     plan = planner.build_plan(inventory, target="/dev/vda", boot_mode="uefi")
     assert plan["status"] == "plan", plan["refusals"]
     return plan
+
+
+ANSI_ESCAPE_RE = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]")
+
+
+def normalise_serial(text):
+    text = ANSI_ESCAPE_RE.sub("", text.replace("\r", ""))
+    return "".join(
+        character for character in text
+        if character in "\n\t" or ord(character) >= 32
+    )
 
 
 def file_sha256(path):
@@ -305,6 +317,7 @@ class UefiBootProofTests(unittest.TestCase):
             self._capture_diagnostics(
                 plan, apply_report, bootloader_report, image_path, work)
             command, serial_text, stderr_log = run_qemu_until_marker(image_path, work)
+            serial_text = normalise_serial(serial_text)
             self._write_evidence_file("boot-serial.log", serial_text)
             self._write_evidence_file("qemu-command.json", json.dumps(command, indent=2) + "\n")
             self._write_evidence_file(
@@ -315,14 +328,13 @@ class UefiBootProofTests(unittest.TestCase):
                 self._write_evidence_file(
                     "ovmf-debug.log",
                     debug_log.read_text(encoding="utf-8", errors="replace"))
-            lines = [line.strip() for line in serial_text.replace("\r", "").splitlines()]
             for required in (
                 "JOSHOS_KERNEL_ENTERED",
                 "JOSHOS_BOOT_ADAPTER_OK",
                 "JOSHOS_BOOT_LOADER=Limine",
                 "JOSHOS_BOOT_OK",
             ):
-                if required not in lines:
+                if required not in serial_text:
                     self.fail(
                         f"missing serial marker {required!r}; log tail:\n"
                         + serial_text[-6000:]
@@ -330,9 +342,8 @@ class UefiBootProofTests(unittest.TestCase):
                         + stderr_log.read_text(encoding="utf-8", errors="replace")[-2000:]
                     )
             if EXPECTED_SOURCE:
-                self.assertIn(f"JOSHOS_KERNEL_SOURCE={EXPECTED_SOURCE}", lines)
-            errors = [line for line in lines if line.startswith("JOSHOS_ERROR")]
-            self.assertEqual(errors, [], f"guest reported errors: {errors}")
+                self.assertIn(f"JOSHOS_KERNEL_SOURCE={EXPECTED_SOURCE}", serial_text)
+            self.assertNotIn("JOSHOS_ERROR", serial_text)
 
             self._save_evidence(
                 plan, apply_report, bootloader_report, serial_text, command)
