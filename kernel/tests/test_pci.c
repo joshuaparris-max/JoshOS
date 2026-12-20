@@ -45,6 +45,215 @@ static void test_invalid_bars(void) {
     assert(pci_decode_bar(&device, 5, &bar) == PCI_UNSUPPORTED_BAR);
 }
 
+typedef struct {
+    uint8_t bus;
+    uint8_t device;
+    uint8_t function;
+    uint16_t vendor_id;
+    uint16_t device_id;
+    uint8_t class_code;
+    uint8_t subclass;
+    uint8_t prog_if;
+    uint8_t revision;
+    uint8_t header_type;
+    uint8_t interrupt_line;
+    uint8_t interrupt_pin;
+    uint32_t bars[6];
+} fake_pci_device_t;
+
+typedef struct {
+    const fake_pci_device_t *devices;
+    unsigned count;
+} fake_pci_bus_t;
+
+static uint32_t fake_pci_read32(void *context, uint8_t bus, uint8_t device,
+                                uint8_t function, uint8_t offset) {
+    const fake_pci_bus_t *fake = context;
+    uint8_t aligned = (uint8_t)(offset & 0xfcu);
+
+    for (unsigned i = 0; i < fake->count; ++i) {
+        const fake_pci_device_t *entry = &fake->devices[i];
+        if (entry->bus != bus || entry->device != device ||
+            entry->function != function) {
+            continue;
+        }
+
+        switch (aligned) {
+            case 0x00u:
+                return ((uint32_t)entry->device_id << 16) | entry->vendor_id;
+            case 0x08u:
+                return ((uint32_t)entry->class_code << 24) |
+                       ((uint32_t)entry->subclass << 16) |
+                       ((uint32_t)entry->prog_if << 8) | entry->revision;
+            case 0x0cu:
+                return (uint32_t)entry->header_type << 16;
+            case 0x3cu:
+                return ((uint32_t)entry->interrupt_pin << 8) |
+                       entry->interrupt_line;
+            default:
+                if (aligned >= 0x10u && aligned <= 0x24u) {
+                    return entry->bars[(aligned - 0x10u) / 4u];
+                }
+                return 0;
+        }
+    }
+
+    return UINT32_MAX;
+}
+
+typedef struct {
+    unsigned visited;
+    unsigned ahci;
+    unsigned nvme;
+    unsigned ide;
+    uint32_t ahci_bar5;
+    uint8_t ahci_revision;
+    uint8_t ahci_interrupt_line;
+} visit_counts_t;
+
+static void visit_device(const pci_device_t *device, void *context) {
+    visit_counts_t *counts = context;
+    ++counts->visited;
+
+    switch (pci_classify_storage(device)) {
+        case PCI_STORAGE_AHCI:
+            ++counts->ahci;
+            counts->ahci_bar5 = device->bars[5];
+            counts->ahci_revision = device->revision;
+            counts->ahci_interrupt_line = device->interrupt_line;
+            break;
+        case PCI_STORAGE_NVME: ++counts->nvme; break;
+        case PCI_STORAGE_IDE: ++counts->ide; break;
+        default: break;
+    }
+}
+
+static void test_classification(void) {
+    pci_device_t device = {0};
+
+    assert(pci_classify_storage(NULL) == PCI_STORAGE_NONE);
+
+    device.class_code = 0x02;
+    assert(pci_classify_storage(&device) == PCI_STORAGE_NONE);
+
+    device.class_code = 0x01;
+    device.subclass = 0x06;
+    device.prog_if = 0x01;
+    assert(pci_classify_storage(&device) == PCI_STORAGE_AHCI);
+
+    device.subclass = 0x06;
+    device.prog_if = 0x00;
+    assert(pci_classify_storage(&device) == PCI_STORAGE_OTHER);
+
+    device.subclass = 0x08;
+    device.prog_if = 0x02;
+    assert(pci_classify_storage(&device) == PCI_STORAGE_NVME);
+
+    device.subclass = 0x01;
+    device.prog_if = 0x8a;
+    assert(pci_classify_storage(&device) == PCI_STORAGE_IDE);
+
+    device.subclass = 0x04;
+    device.prog_if = 0x00;
+    assert(pci_classify_storage(&device) == PCI_STORAGE_RAID);
+
+    device.subclass = 0x80;
+    assert(pci_classify_storage(&device) == PCI_STORAGE_OTHER);
+}
+
+static void test_scan(void) {
+    static const fake_pci_device_t devices[] = {
+        {
+            .bus = 0, .device = 1, .function = 0,
+            .vendor_id = 0x8086, .device_id = 0x2922,
+            .class_code = 0x01, .subclass = 0x06, .prog_if = 0x01,
+            .revision = 0x05, .header_type = 0x00,
+            .interrupt_line = 11, .interrupt_pin = 1,
+            .bars = {0, 0, 0, 0, 0, 0xfebf0000u}
+        },
+        {
+            .bus = 0, .device = 2, .function = 0,
+            .vendor_id = 0x1b36, .device_id = 0x0010,
+            .class_code = 0x01, .subclass = 0x08, .prog_if = 0x02
+        },
+        {
+            .bus = 0, .device = 3, .function = 0,
+            .vendor_id = 0x1234, .device_id = 0x1111,
+            .class_code = 0x02, .subclass = 0x00, .prog_if = 0x00,
+            .header_type = 0x80
+        },
+        {
+            .bus = 0, .device = 3, .function = 1,
+            .vendor_id = 0x1234, .device_id = 0x2222,
+            .class_code = 0x01, .subclass = 0x01, .prog_if = 0x8a
+        }
+    };
+    fake_pci_bus_t fake = {
+        .devices = devices,
+        .count = sizeof(devices) / sizeof(devices[0])
+    };
+    pci_config_access_t access = {
+        .context = &fake,
+        .read32 = fake_pci_read32
+    };
+    pci_scan_summary_t summary;
+    visit_counts_t visits = {0};
+
+    assert(pci_scan(&access, &summary, visit_device, &visits) == PCI_OK);
+    assert(summary.device_count == 4);
+    assert(summary.mass_storage_count == 3);
+    assert(summary.ahci_count == 1);
+    assert(summary.nvme_count == 1);
+    assert(visits.visited == 4);
+    assert(visits.ahci == 1);
+    assert(visits.nvme == 1);
+    assert(visits.ide == 1);
+    assert(visits.ahci_bar5 == 0xfebf0000u);
+    assert(visits.ahci_revision == 0x05);
+    assert(visits.ahci_interrupt_line == 11);
+}
+
+static void test_scan_skips_non_multifunction_second_function(void) {
+    static const fake_pci_device_t devices[] = {
+        {
+            .bus = 0, .device = 4, .function = 0,
+            .vendor_id = 0x8086, .device_id = 0x2922,
+            .class_code = 0x01, .subclass = 0x06, .prog_if = 0x01
+        },
+        {
+            .bus = 0, .device = 4, .function = 1,
+            .vendor_id = 0x1234, .device_id = 0x2222,
+            .class_code = 0x01, .subclass = 0x01, .prog_if = 0x8a
+        }
+    };
+    fake_pci_bus_t fake = {
+        .devices = devices,
+        .count = sizeof(devices) / sizeof(devices[0])
+    };
+    pci_config_access_t access = {
+        .context = &fake,
+        .read32 = fake_pci_read32
+    };
+    pci_scan_summary_t summary;
+    visit_counts_t visits = {0};
+
+    assert(pci_scan(&access, &summary, visit_device, &visits) == PCI_OK);
+    assert(summary.device_count == 1);
+    assert(summary.ahci_count == 1);
+    assert(visits.visited == 1);
+    assert(visits.ide == 0);
+}
+
+static void test_scan_validation(void) {
+    pci_config_access_t access = {0};
+    pci_scan_summary_t summary;
+
+    assert(pci_scan(NULL, &summary, NULL, NULL) == PCI_BAD_ARGUMENT);
+    assert(pci_scan(&access, &summary, NULL, NULL) == PCI_BAD_ARGUMENT);
+    access.read32 = fake_pci_read32;
+    assert(pci_scan(&access, NULL, NULL, NULL) == PCI_BAD_ARGUMENT);
+}
+
 int main(void) {
     test_config_address();
     test_memory_bar();
@@ -53,6 +262,10 @@ int main(void) {
         assert(pci_status_string((pci_status_t)status) != NULL);
     }
     assert(pci_status_string((pci_status_t)999) != NULL);
-    puts("PCI helper tests passed");
+    test_classification();
+    test_scan();
+    test_scan_skips_non_multifunction_second_function();
+    test_scan_validation();
+    puts("PCI helper and discovery tests passed");
     return 0;
 }
