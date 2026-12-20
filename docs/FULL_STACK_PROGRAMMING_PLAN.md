@@ -23,7 +23,7 @@ The ambition is to push the Josh-owned boundary downward over time without compr
 
 ## Progress checklist — all 38 phases
 
-**Evidence checkpoint: 20 December 2026.** **9/38 phases fully checked; 171/465 phase subtasks checked.** These are task counts, not percentages of engineering effort. Phase boxes now close only when every listed required subtask is checked; earlier first-milestone successes remain recorded in their nested tasks (including phases 1 and 11). Checked subtasks retain the detailed roadmap's recorded status or cite verified evidence. Unchecked includes partial, not yet implemented, and not yet reconciled; it does not imply that no code exists. Existing original task IDs are preserved; Pn.xx are stable master checklist references, not new duplicate engineering work. Use the linked source roadmaps for detailed requirements and keep this consolidated checklist reconciled with them. Physical validation is separate from QEMU. Phase 37 is optional. Product and integration gates below are separate and are not included in the phase subtask count.
+**Evidence checkpoint: 20 December 2026.** **9/38 phases fully checked; 172/465 phase subtasks checked.** These are task counts, not percentages of engineering effort. Phase boxes now close only when every listed required subtask is checked; earlier first-milestone successes remain recorded in their nested tasks (including phases 1 and 11). Checked subtasks retain the detailed roadmap's recorded status or cite verified evidence. Unchecked includes partial, not yet implemented, and not yet reconciled; it does not imply that no code exists. Existing original task IDs are preserved; Pn.xx are stable master checklist references, not new duplicate engineering work. Use the linked source roadmaps for detailed requirements and keep this consolidated checklist reconciled with them. Physical validation is separate from QEMU. Phase 37 is optional. Product and integration gates below are separate and are not included in the phase subtask count.
 
 ### Contracts and boot
 
@@ -269,8 +269,8 @@ The ambition is to push the Josh-owned boundary downward over time without compr
 
 ### Devices, installation and security
 
-- [ ] **Phase 18 — Networking:** NIC → Ethernet → ARP → IPv4 → DHCP → DNS → TCP. Protocol codecs, loopback, e1000 bring-up, ARP cache/routing state and live ICMP exist; DHCP, DNS and TCP end-to-end tests remain. The QEMU e1000 path is verified live by [network smoke CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50599182575). **Detailed tasks:** [Kernel K14](KERNEL_ROADMAP.md).
-  - **Subtasks: 14/21 checked.** Source: [Kernel roadmap](KERNEL_ROADMAP.md) K14.
+- [ ] **Phase 18 — Networking:** NIC → Ethernet → ARP → IPv4 → DHCP → DNS → TCP. Protocol codecs, loopback, e1000 bring-up, ARP cache/routing state, live ICMP and a DHCP client exist; DNS and TCP end-to-end tests remain. The QEMU e1000 path, including a live DHCP lease, is verified by [network smoke CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50605465612). **Detailed tasks:** [Kernel K14](KERNEL_ROADMAP.md).
+  - **Subtasks: 15/21 checked.** Source: [Kernel roadmap](KERNEL_ROADMAP.md) K14.
   - [x] **P18.01** — network device abstraction.
   - [x] **P18.02** — loopback device + live kernel self-test.
   - [x] **P18.03** — **UN-20261024-152-0288** first QEMU NIC driver.
@@ -286,7 +286,7 @@ The ambition is to push the Josh-owned boundary downward over time without compr
   - [x] **P18.13** — **UN-20261024-152-0298** IPv4 interface/routing state.
   - [x] **P18.14** — **UN-20261024-152-0299** live ICMP over a NIC.
   - [ ] **P18.15** — **UN-20261024-152-0300** live UDP endpoints.
-  - [ ] **P18.16** — **UN-20261024-152-0301** DHCP client state machine, timers and lease renewal.
+  - [x] **P18.16** — **UN-20261024-152-0301** DHCP client state machine, timers and lease renewal.
   - [ ] **P18.17** — **UN-20261024-152-0302** DNS resolver transport/cache.
   - [ ] **P18.18** — **UN-20261024-152-0303** TCP connection state machine, retransmission, flow control and timers.
   - [ ] **P18.19** — **UN-20261024-152-0304** sockets or deliberately chosen Josh networking API.

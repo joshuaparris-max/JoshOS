@@ -326,13 +326,13 @@ The first native networking slice is deliberately driver-independent and host-te
 - [x] **UN-20261024-152-0298** IPv4 interface/routing state;
 - [x] **UN-20261024-152-0299** live ICMP over a NIC;
 - [ ] **UN-20261024-152-0300** live UDP endpoints;
-- [ ] **UN-20261024-152-0301** DHCP client state machine, timers and lease renewal;
+- [x] **UN-20261024-152-0301** DHCP client state machine, timers and lease renewal;
 - [ ] **UN-20261024-152-0302** DNS resolver transport/cache;
 - [ ] **UN-20261024-152-0303** TCP connection state machine, retransmission, flow control and timers;
 - [ ] **UN-20261024-152-0304** sockets or deliberately chosen Josh networking API;
 - [ ] **UN-20261024-152-0305** later IPv6.
 
-The checked wire-format items are primitives, not a complete TCP/IP stack. Host tests exercise valid, truncated, malformed and checksum paths; the `net_stack` tests cover bounded ARP neighbour state, IPv4 interface/routing, ARP request/reply and live ICMP message handling. Kernel CI still requires the loopback self-test marker, and `make network-smoke` boots QEMU with `-nic user,model=e1000` and requires `JOSHOS_NET_INTERFACE_OK`, `JOSHOS_NET_ARP_OK` and `JOSHOS_NET_ICMP_OK`. A missing QEMU NIC is non-fatal for normal boot and reports `JOSHOS_E1000_ABSENT`. DHCP, UDP endpoints, DNS transport and TCP state machines remain open.
+The checked wire-format items are primitives, not a complete TCP/IP stack. Host tests exercise valid, truncated, malformed and checksum paths; the `net_stack` tests cover bounded ARP neighbour state, IPv4 interface/routing, ARP request/reply and live ICMP message handling, and the `net_dhcp` tests cover OFFER/ACK parsing, malformed replies, retry timeouts, T1/T2/expiry transitions and renewal ACK extension. Kernel CI still requires the loopback self-test marker, and `make network-smoke` boots QEMU with `-nic user,model=e1000`, acquires a live DHCP lease and requires `JOSHOS_NET_DHCP_OK`, lease/gateway markers, `JOSHOS_NET_ARP_OK` and `JOSHOS_NET_ICMP_OK`. A missing QEMU NIC is non-fatal for normal boot and reports `JOSHOS_E1000_ABSENT`. Live UDP endpoints, DNS transport and TCP state machines remain open.
 
 Verified native-network runs include:
 
@@ -341,6 +341,7 @@ Verified native-network runs include:
 - `35396982548` — live kernel loopback self-test green;
 - `35397002256` — normal boot smoke explicitly requires `JOSHOS_NET_LOOPBACK_OK`;
 - `50599182575` — host network tests and live QEMU e1000 ARP/ICMP smoke green (`JOSHOS_NET_ARP_OK`, `JOSHOS_NET_ICMP_OK`); [workflow run](https://github.com/joshuaparris-max/JoshOS/actions/runs/50599182575).
+- `50605465612` — host DHCP tests and live QEMU e1000 DHCP lease smoke green (`JOSHOS_NET_DHCP_OK`, `JOSHOS_NET_LEASE=10.0.2.15`, `JOSHOS_NET_GATEWAY=10.0.2.2`); [workflow run](https://github.com/joshuaparris-max/JoshOS/actions/runs/50605465612).
 
 Networking must include packet validation and hostile-input testing from the start.
 
