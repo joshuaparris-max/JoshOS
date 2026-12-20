@@ -59,13 +59,13 @@ process_status_t process_create_user(
 process_status_t process_spawn_elf(const void *image, size_t size,
     uint32_t console_rights, uint32_t input_rights, process_t **process_out);
 int process_current_has_right(handle_kind_t kind, uint32_t rights);
-int process_grant_session(process_t *process, uint32_t workspace, int launch);
+process_status_t process_spawn_session_elf(const void *image, size_t size,
+    uint32_t console, uint32_t input, uint32_t workspace, int launch, process_t **out);
 uint64_t process_current_handle(handle_kind_t kind, uint32_t rights);
 uint64_t process_current_duplicate(uint64_t token, uint32_t rights);
 int process_current_lookup(uint64_t token, handle_entry_t *entry);
 int process_current_close(uint64_t token);
 uint64_t process_current_attach_file(uint32_t vfs_handle, uint32_t rights);
-int process_current_adopt(process_t *child);
 process_status_t process_wait_child(uint64_t pid, uint64_t *status);
 int process_elf_self_test(void);
 paging_address_space_t *process_address_space(process_t *process);
