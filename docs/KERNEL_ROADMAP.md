@@ -168,16 +168,20 @@ After single-core correctness:
 - [x] CPUID capability inventory;
 - [x] required-feature validation;
 - [x] per-CPU state;
-- [ ] **UN-20261024-152-0160** application processor startup;
+- [x] **UN-20261024-152-0160** application processor startup;
 - [x] per-CPU stacks;
 - [x] interrupt routing;
 - [x] spinlock primitives;
-- [ ] **UN-20261024-152-0164** cross-CPU signalling;
-- [ ] **UN-20261024-152-0165** SMP-safe allocator and scheduler work.
+- [x] **UN-20261024-152-0164** cross-CPU signalling;
+- [x] **UN-20261024-152-0165** SMP-safe allocator and scheduler work.
 
 CPUID inventory records APIC/x2APIC, MSR, TSC, PAE, NX, invariant TSC, SMEP and SMAP capability; the boot path validates its required CPU feature set and enables EFER.NXE before installing the owned mappings. ACPI CPU entries are converted into a bounded per-CPU topology with a identified BSP, per-CPU state and dedicated 32 KiB kernel-stack allocations. IRQ routing targets the BSP's local APIC ID, and x86 spinlocks include try-lock plus IRQ-save/restore forms with a host contention stress test.
 
-The current IPI test deliberately sends an APIC fixed interrupt back to the BSP and verifies delivery through the normal IDT handler. That proves the IPI mechanism but is **not** cross-CPU signalling, so that checkbox remains open. Likewise, QEMU advertises two CPUs and the kernel enumerates both, but the application processor is not yet started into Josh kernel code; AP startup and SMP-safe PMM/heap/scheduler work therefore remain open.
+The kernel now boots APs using its own conventional-memory INIT/SIPI trampoline, switches them into the owned CR3, installs per-AP GDT/TSS with guarded exception stacks and loads the shared IDT. The local xAPIC ID is read on each processor. Each AP independently initializes its cooperative scheduler, runs context-switch tests and publishes its online handshake. The temporary executable low-memory mapping is removed or returned to NX after startup.
+
+PMM and heap operations are serialized with IRQ-safe spinlocks in the kernel and unprivileged spinlocks in host tests; guarded stack allocation is also serialized. Each CPU owns an independent scheduler pool and bootstrap thread. The runtime proof holds distinct physical frames and heap allocations simultaneously across processors, checks their contents and uniqueness, releases them into concurrent allocator stress and independent context switches, and checks allocator accounting. Serialized BSP-to-AP-to-BSP IPI round trips avoid vector coalescing. The scope is xAPIC and CPU-pinned cooperative kernel threads; migration, general preemption, x2APIC and physical validation are not claimed.
+
+[PR #59](https://github.com/joshuaparris-max/JoshOS/pull/59) merged after [full native CI run 50601146596](https://github.com/joshuaparris-max/JoshOS/actions/runs/50601146596) passed the host tests, four-vCPU native boot requiring JOSHOS_SMP_AP_STARTUP_OK, JOSHOS_SMP_CROSS_CPU_IPI_OK, JOSHOS_SMP_ALLOCATOR_SCHEDULER_OK, JOSHOS_SMP_INDEPENDENT_WORK_OK and online count 4, plus all storage, network, keyboard, exception, Ring 3 and ACPI power regression tests. The merged tree differs from the tested head only by the unrelated agent-execution documentation.
 
 GitHub Actions run `35407321192` required `JOSHOS_SMP_MULTICPU_OK`, `JOSHOS_PERCPU_STACKS_OK` and `JOSHOS_IPI_OK` on a `-smp 2` QEMU boot.
 

@@ -23,7 +23,7 @@ The ambition is to push the Josh-owned boundary downward over time without compr
 
 ## Progress checklist — all 38 phases
 
-**Evidence checkpoint: 20 December 2026.** **7/38 phases fully checked; 154/465 phase subtasks checked.** These are task counts, not percentages of engineering effort. Phase boxes now close only when every listed required subtask is checked; earlier first-milestone successes remain recorded in their nested tasks (including phases 1 and 11). Checked subtasks retain the detailed roadmap's recorded status or cite verified evidence. Unchecked includes partial, not yet implemented, and not yet reconciled; it does not imply that no code exists. Existing original task IDs are preserved; Pn.xx are stable master checklist references, not new duplicate engineering work. Use the linked source roadmaps for detailed requirements and keep this consolidated checklist reconciled with them. Physical validation is separate from QEMU. Phase 37 is optional. Product and integration gates below are separate and are not included in the phase subtask count.
+**Evidence checkpoint: 20 December 2026.** **8/38 phases fully checked; 158/465 phase subtasks checked.** These are task counts, not percentages of engineering effort. Phase boxes now close only when every listed required subtask is checked; earlier first-milestone successes remain recorded in their nested tasks (including phases 1 and 11). Checked subtasks retain the detailed roadmap's recorded status or cite verified evidence. Unchecked includes partial, not yet implemented, and not yet reconciled; it does not imply that no code exists. Existing original task IDs are preserved; Pn.xx are stable master checklist references, not new duplicate engineering work. Use the linked source roadmaps for detailed requirements and keep this consolidated checklist reconciled with them. Physical validation is separate from QEMU. Phase 37 is optional. Product and integration gates below are separate and are not included in the phase subtask count.
 
 ### Contracts and boot
 
@@ -132,18 +132,18 @@ The ambition is to push the Josh-owned boundary downward over time without compr
   - [x] **P6.06** — sleep/deadline primitive.
   - [x] **P6.07** — interrupt-safe event queue.
   - [x] **P6.08** — replace keyboard polling with interrupt-driven input.
-- [ ] **Phase 7 — CPU/SMP:** CPUID + multiple-core startup. Partial — CPUID and per-CPU groundwork; application processor startup and SMP-safe scheduling remain. **Detailed tasks:** [Kernel K6](KERNEL_ROADMAP.md).
-  - **Subtasks: 6/10 checked.** Source: [Kernel roadmap](KERNEL_ROADMAP.md) K6.
+- [x] **Phase 7 — CPU/SMP:** CPUID + multiple-core startup. Verified complete for native QEMU xAPIC paths: four online CPUs, cross-core IPI round trips, concurrent PMM/heap operations and independent per-core cooperative scheduling ([green native CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50601146596)). Physical validation, x2APIC and thread migration remain separate. **Detailed tasks:** [Kernel K6](KERNEL_ROADMAP.md).
+  - **Subtasks: 10/10 checked.** Source: [Kernel roadmap](KERNEL_ROADMAP.md) K6.
   - [x] **P7.01** — CPUID capability inventory.
   - [x] **P7.02** — required-feature validation.
   - [x] **P7.03** — per-CPU state.
-  - [ ] **P7.04** — **UN-20261024-152-0160** application processor startup.
+  - [x] **P7.04** — **UN-20261024-152-0160** application processor startup — [INIT/SIPI, per-AP GDT/TSS and online handshake](https://github.com/joshuaparris-max/JoshOS/actions/runs/50601146596).
   - [x] **P7.05** — per-CPU stacks.
   - [x] **P7.06** — interrupt routing.
   - [x] **P7.07** — spinlock primitives.
-  - [ ] **P7.08** — **UN-20261024-152-0164** cross-CPU signalling.
-  - [ ] **P7.09** — **UN-20261024-152-0165** SMP-safe allocator and scheduler work.
-  - [ ] **P7.10** — Boot with multiple virtual CPUs and prove independent work executes on application processors.
+  - [x] **P7.08** — **UN-20261024-152-0164** cross-CPU signalling — [serialized BSP/AP IPI round trips](https://github.com/joshuaparris-max/JoshOS/actions/runs/50601146596).
+  - [x] **P7.09** — **UN-20261024-152-0165** SMP-safe allocator and scheduler work — [concurrent PMM/heap accounting and independent scheduler switches](https://github.com/joshuaparris-max/JoshOS/actions/runs/50601146596).
+  - [x] **P7.10** — Boot with multiple virtual CPUs and prove independent work executes on application processors — [four online QEMU CPUs with verified independent work](https://github.com/joshuaparris-max/JoshOS/actions/runs/50601146596).
 - [ ] **Phase 8 — Device model:** PCI/PCIe enumeration + driver matching. Partial — PCI enumeration, BAR parsing and device/driver matching are verified; the full resource model, userspace inventory, ownership rules and a complete QEMU device matrix remain. **Detailed tasks:** [Kernel K7](KERNEL_ROADMAP.md).
   - **Subtasks: 3/7 checked.** Source: [Kernel roadmap](KERNEL_ROADMAP.md) K7.
   - [x] **P8.01** — **UN-20261024-152-0177** PCI/PCIe enumeration. — [native PCI CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50598077646)
