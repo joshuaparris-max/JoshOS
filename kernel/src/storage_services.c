@@ -74,6 +74,8 @@ vfs_status_t storage_services_init(void) {
     if (status != VFS_OK) return status;
     status = vfs_mkdir("/devices", VFS_PERM_READ | VFS_PERM_WRITE);
     if (status != VFS_OK) return status;
+    status = vfs_mkdir("/workspace", VFS_PERM_READ | VFS_PERM_WRITE);
+    if (status != VFS_OK) return status;
     status = vfs_mount("/var", &var_fs, tmpfs_ops());
     if (status != VFS_OK) return status;
     initialised = 1;
