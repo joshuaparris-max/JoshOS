@@ -265,6 +265,16 @@ static void test_resources(void) {
     assert(!pci_resource_contains(&r, 0x1ffffu, 2));
     assert(!pci_resource_contains(&r, UINT64_MAX, 1));
     assert(!pci_resource_contains(&r, 0, 0));
+    pci_resource_t other = {.base = r.base + r.size, .size = 1};
+    assert(!pci_resources_overlap(&r, &other));
+    other.base--;
+    assert(pci_resources_overlap(&r, &other));
+    assert(pci_resources_overlap(&other, &r));
+    other.is_io = 1;
+    assert(!pci_resources_overlap(&r, &other));
+    other = (pci_resource_t){.base = UINT64_MAX, .size = 2};
+    assert(!pci_resource_contains(&other, 0, 1));
+    assert(!pci_resources_overlap(&r, &other));
     assert(pci_resource_from_mask(&d, 0, 0xfffa0000u, 0, &r) == PCI_RESOURCE_BOUNDS);
     d.bars[1] = 0xc001u;
     assert(pci_resource_from_mask(&d, 1, 0xffe1u, 0, &r) == PCI_OK);
@@ -281,6 +291,8 @@ static void test_resources(void) {
     d.prog_if = 0;
     assert(pci_match_driver(&d) == PCI_DRIVER_NONE);
     assert(pci_device_owner(&d) == PCI_DRIVER_NONE);
+    assert(!pci_resource_at(&d, 0, &r));
+    assert(pci_claim_pio(&d, PCI_DRIVER_E1000, 1, 1, &r) == PCI_BAD_ARGUMENT);
     assert(pci_claim_mmio(&d, PCI_DRIVER_AHCI, 0, 1, &r) == PCI_BAD_ARGUMENT);
 }
 
@@ -289,7 +301,7 @@ int main(void) {
     test_config_address();
     test_memory_bar();
     test_invalid_bars();
-    for (int status = PCI_OK; status <= PCI_ALREADY_CLAIMED; ++status) {
+    for (int status = PCI_OK; status <= PCI_CONFIG_RESTORE_FAILED; ++status) {
         assert(pci_status_string((pci_status_t)status) != NULL);
     }
     assert(pci_status_string((pci_status_t)999) != NULL);
