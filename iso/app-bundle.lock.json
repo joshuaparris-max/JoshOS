@@ -38,6 +38,53 @@
         "sw.js": "ad8e4f06d270518417765c59c6ddc1a6c7ce25af",
         "LICENSE": "d6b0340f9f8a0c47c9c44bca829f05b5b3c41e49"
       }
+    },
+    {
+      "id": "parris-tech-services-breach-command",
+      "name": "Breach Command",
+      "repo": "Parris-Tech-Services/breach-command",
+      "commit": "59153c6ed0605084465607827a3301ff121dad66",
+      "port": 17403,
+      "files": {
+        "index.html": "979f173779e6d346e2818bb6c22b512fe17d8658",
+        "style.css": "c2de924168fffbeeaf57fc521b9698e48b7e17d5",
+        "content.js": "e687c3eaf5dee0eea74f283677b4540773ec67e3",
+        "game.js": "d1997d8c93914a374212097c8bd71fba67049861",
+        "manifest.webmanifest": "4531c7bf680e035c7a36065f3fb131810580a614",
+        "sw.js": "dc176f6a356c9072ecab8051ba1aaf934df1ebc3",
+        "LICENSE": "15023a9853af4c9f1a0843b053b3e69dea70e796",
+        "icons/favicon.svg": "ecff204ace387ac7aa30c35438ee0c7fb3632e0c",
+        "icons/icon-192.svg": "95c5281252265184cca2b848ca63cfd759e94513",
+        "icons/icon-512.svg": "614cbbfbd08f9586053db9a1c9ffe6d7d3c1972c"
+      }
+    },
+    {
+      "id": "parris-tech-services-lantern-road",
+      "name": "Lantern Road",
+      "repo": "Parris-Tech-Services/lantern-road",
+      "commit": "c25e0bbcbef616f0afe81b97f706ae13fd782077",
+      "port": 17404,
+      "files": {
+        "index.html": "c0f0a98921a99ceacf3b9306e839de9db7f53b0c",
+        "style.css": "518a0a3a6eec47d9355a931f750d486e30bada19",
+        "game.js": "1885f045f25a6449850a2e701fe3158eb47d0f94",
+        "content.js": "357ea706ccf469263fe201726c915f509491d5a1",
+        "manifest.webmanifest": "39e8dfe3b3c1f89e5bf3e50210e3d4451bc02658",
+        "sw.js": "9b17b663891f1c7df3b6b5d64fc01c4022933cd9",
+        "LICENSE": "4243cb4a9aaa50f954498e54c850773e9ba13eea",
+        "save-system.js": "1be5c973b88709aed6a5eb659ee2fa7552a12ac4",
+        "assets/ui/icons.svg": "10d36470bc3e29b0c5ebc8260fa89cec61c07288",
+        "assets/art/source/garrick.webp": "8ad2edc6f948c3212a7dbe487853e34955f883e3",
+        "assets/art/source/mira.webp": "0f1c0466d5454b9dad1873d1d868d4a5043db19a",
+        "assets/art/source/oren.webp": "07bdc3e977ea0f73c99e042341232e13fee9c50d",
+        "assets/art/source/brindle.webp": "5010c08f5466c8b01ca024e62f9179f3cccd5e83",
+        "assets/ui/materials/lantern-wash.svg": "634bdaa0248544ad3b8560b2505e9948180eed06",
+        "assets/ui/materials/parchment-dark.svg": "4aeae57175f89e536ad6a6be42d99944f68f7864",
+        "assets/ui/effects/rain-lines.svg": "080762b67fcd5c14e183c6eb130426509b0118bc",
+        "assets/ui/effects/fog-wash.svg": "f2d491f58ae31bacc99c5872dda3dea0867abc16",
+        "assets/ui/effects/sacred-halo.svg": "15f09726e6a46eb7a1ba9a9e4339c7cf70554c6d",
+        "README.md": "b21d7862b0ad199683675dd05b37f6ff85cb6670"
+      }
     }
   ]
 }

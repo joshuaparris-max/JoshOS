@@ -2,10 +2,12 @@
 """Build the approved public, offline subset. Never clone private repos or run upstream code."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 import urllib.request
 
 LOCK = Path(__file__).resolve().parents[1] / "iso" / "app-bundle.lock.json"
@@ -39,12 +41,21 @@ def sanitise_html(data):
             raise ValueError(f"unexpected external script: {src}")
         return ""
     text = REMOTE_SCRIPT.sub(remove_known, data.decode("utf-8"))
+    # The portal adapter was deliberately removed with its external script.
+    text = re.sub(r'<script>\s*PortalAdapter\.init\("[a-z-]+"\);\s*</script>', "", text)
     if re.search(r'\b(?:src|href)\s*=\s*["\x27](?:https?:)?//', text, re.I):
         raise ValueError("unexpected external HTML dependency")
     return text.encode("utf-8")
 
 
-def main(root):
+def safe_filename(filename):
+    return all(re.fullmatch(r"[A-Za-z0-9_.-]+", part) and part not in {".", ".."}
+               for part in filename.split("/"))
+
+
+def main(root, edition="complete"):
+    if edition not in {"lite", "complete", "personal"}:
+        raise ValueError("Unknown ISO edition")
     lock = json.loads(LOCK.read_text())
     destination = root / "opt/josh-os/apps"
     destination.mkdir(parents=True, exist_ok=True)
@@ -54,7 +65,10 @@ def main(root):
     source = download(f'https://raw.githubusercontent.com/{registry["repo"]}/{registry["commit"]}/{registry["path"]}', registry["blob"])
     records = {p["id"]: p for p in json.loads(source)["projects"]}
     installed = []
-    for app in lock["apps"]:
+    chosen = [] if edition == "lite" else lock["apps"]
+    if len({a["id"] for a in chosen}) != len(chosen) or len({a["port"] for a in chosen}) != len(chosen):
+        raise ValueError("Duplicate app identity or port")
+    for app in chosen:
         record = records[app["id"]]
         if (record["repo"] != app["repo"] or record["partition"] != "public"
                 or record["sensitive"] or record["isPrivate"] or record["isArchived"] or record["isFork"]):
@@ -62,21 +76,32 @@ def main(root):
         folder = destination / app["id"]
         folder.mkdir()
         hashes = {}
-        for filename, blob in app["files"].items():
-            if not re.fullmatch(r"[A-Za-z0-9_.-]+", filename) or filename in {".", ".."}:
+        if not re.fullmatch(r"[a-z0-9-]+", app["id"]) or not 17401 <= app["port"] <= 17999:
+            raise ValueError("invalid identity or port")
+        if not {"LICENSE", "index.html"} <= app["files"].keys():
+            raise ValueError("missing redistribution notice or entry point")
+        def fetch_file(item):
+            filename, blob = item
+            if not safe_filename(filename):
                 raise ValueError("invalid app filename")
             data = download(f'https://raw.githubusercontent.com/{app["repo"]}/{app["commit"]}/{filename}', blob)
             if filename == "index.html":
                 data = sanitise_html(data)
-            (folder / filename).write_bytes(data)
-            hashes[filename] = hashlib.sha256(data).hexdigest()
+            if filename == "LICENSE" and not data.startswith(b"MIT License"):
+                raise ValueError("unreviewed licence")
+            target = folder / filename
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+            return filename, hashlib.sha256(data).hexdigest()
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            hashes = dict(pool.map(fetch_file, app["files"].items()))
         installed.append({"id": app["id"], "name": app["name"], "repo": app["repo"],
                           "commit": app["commit"], "port": app["port"], "files": hashes})
         (menu / f'josh-app-{app["id"]}.desktop').write_text(
             f'[Desktop Entry]\nType=Application\nName={app["name"]}\n'
             f'Comment=Bundled offline JoshSuite game\nExec=firefox --new-window http://127.0.0.1:{app["port"]}/\n'
             'Icon=applications-games\nCategories=Game;\nTerminal=false\n')
-    (destination / "installed.json").write_text(json.dumps({"schemaVersion": 1, "apps": installed}, indent=2) + "\n")
+    (destination / "installed.json").write_text(json.dumps({"schemaVersion": 1, "edition": edition, "apps": installed}, indent=2) + "\n")
     (menu / "josh-suite-catalogue.desktop").write_text(
         "[Desktop Entry]\nType=Application\nName=JoshSuite — online catalogue\n"
         "Comment=Browse the canonical JoshHub Estate (internet and sign-in may be required)\n"
@@ -86,4 +111,4 @@ def main(root):
 
 
 if __name__ == "__main__":
-    main(Path(sys.argv[1]))
+    main(Path(sys.argv[1]), os.environ.get("JOSH_ISO_EDITION", "complete"))

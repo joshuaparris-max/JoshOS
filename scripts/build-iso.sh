@@ -2,6 +2,8 @@
 # Canonical product. The pre-Wayland reference stays in build-prototype-iso.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+export JOSH_ISO_EDITION="${JOSH_ISO_EDITION:-complete}"
+case "$JOSH_ISO_EDITION" in lite|complete|personal) ;; *) echo "Unknown JoshOS edition" >&2; exit 2;; esac
 export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct)}"
 base="${ARCHISO_PROFILE:-/usr/share/archiso/configs/releng}"
 profile="${GENERATED_PROFILE:-$PWD/work/josh-os-profile}"
@@ -50,7 +52,10 @@ if [[ -n "${PARRISSCAN_SOURCE:-}" ]]; then
 else
   curl --retry 3 -fsSL "https://raw.githubusercontent.com/Parris-Tech-Services/ParrisScan/$scan/linux/parrisscan.py" -o "$file"
 fi
+python3 scripts/test-bundle-apps.py
 python3 scripts/bundle-apps.py "$root"
+printf 'EDITION="%s"\n' "$JOSH_ISO_EDITION" > "$out/edition"
+cp "$root/opt/josh-os/apps/installed.json" "$out/app-bundle.json"
 python3 scripts/prepare-live.py "$profile" "$(git rev-parse HEAD)" "$scan"
 compression="${JOSH_ISO_COMPRESSION:-fast}"
 downloads="${JOSH_ISO_DOWNLOADS:-8}"

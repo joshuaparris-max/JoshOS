@@ -65,8 +65,10 @@ Every future Linux-backed product ISO must ship the maximum safe, useful, locall
 
 ### Live USB application bundle — PORT-05 / PORT-06
 
-- [ ] Pilot: build approved pinned offline Sigil Delve and Grey March payloads, launcher entries, separate loopback origins and VM file/integrity smoke. No network at app launch. Preserve upstream MIT licences; no private overlay.
+- [ ] Pilot: build approved pinned offline Sigil Delve, Grey March, Breach Command and Lantern Road payloads, launcher entries, separate loopback origins and VM file/integrity smoke. No network at app launch. Preserve upstream MIT licences; no private overlay.
 - [ ] Browser gameplay, input, save/reboot and offline acceptance for each title; physical low-spec USB test. Only mark verified after evidence.
 - [ ] Next: Voxelvale (canonical BucklandBlocks static client build, voice/assets and performance gates); FieldNotes, Echo Vault, JoshCoach, JoshCards, JoshNFCAudio, GentleMovement, FaithHub and other public-safe local-first apps after per-app rights, dependency, privacy and functional checks. Private apps including family, finance and health need authorised clean builds and owner-scoped access, never private datasets in public ISO.
 - [ ] Build-time allowlist expands using existing registry IDs, exact source commit/file hashes and upstream release manifests; do not duplicate catalogue or include forks/archives. Browser/cloud/Android/Windows-only projects must be labelled and adapted or offered via the canonical JoshHub catalogue, never presented as preinstalled offline binaries.
 - [ ] Add reproducible signed app-pack provenance, per-app functional tests, storage isolation, persistence/export, ISO size/RAM budgets and updates/rollback; preserve the separate native-kernel roadmap.
+
+- [ ] Edition selection: `JOSH_ISO_EDITION=lite|complete|personal` on the existing build command. Complete is default, Lite retains core desktop/ParrisScan and omits extra games; Personal uses the same public payload plus existing authenticated JoshHub Estate access, no personal files or automatic sign-in. Distinct release naming, private opt-in local app packages and physical edition matrix remain open. Each build emits an edition and exact installed-file manifest; the catalogue is not copied.
