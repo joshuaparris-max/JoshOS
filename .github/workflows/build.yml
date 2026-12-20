@@ -51,6 +51,17 @@ jobs:
       - name: Keyboard IRQ smoke test
         run: make keyboard-smoke
 
+      - name: Mouse and unified input smoke test
+        run: make input-smoke
+
+      - name: Retain input evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: phase9-input-evidence
+          path: input-smoke.log
+          if-no-files-found: warn
+
       - name: Exception fault smoke test
         run: make fault-smoke
 
@@ -118,7 +129,7 @@ jobs:
             printf 'Boot-tested ISO for the native Josh kernel.\n\n'
             printf 'Verification run: %s/%s/actions/runs/%s\n' "${GITHUB_SERVER_URL}" "${GITHUB_REPOSITORY}" "${GITHUB_RUN_ID}"
             printf 'Commit: %s\n\n' "${GITHUB_SHA}"
-            printf 'Host protocol tests, BIOS boot smoke, keyboard IRQ, exception-fault, Ring 3 syscall and ACPI poweroff/reboot tests passed before upload.\n\n'
+            printf 'Host protocol tests, BIOS boot smoke, keyboard IRQ, mouse/unified input, exception-fault, Ring 3 syscall and ACPI poweroff/reboot tests passed before upload.\n\n'
             printf '```\n'
             cat dist/JoshOS-0.1-x86_64.iso.sha256
             printf '```\n'

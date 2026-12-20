@@ -27,6 +27,7 @@ typedef struct {
 extern const uintptr_t exception_stub_table[32];
 extern void irq_stub_32(void);
 extern void irq_stub_33(void);
+extern void irq_stub_44(void);
 extern void irq_stub_254(void);
 extern void irq_stub_255(void);
 extern void syscall_entry(void);
@@ -198,6 +199,7 @@ void interrupts_init(void) {
 
     idt_set_gate(32, (uintptr_t)irq_stub_32, selector, 0);
     idt_set_gate(33, (uintptr_t)irq_stub_33, selector, 0);
+    idt_set_gate(44, (uintptr_t)irq_stub_44, selector, 0);
     idt_set_gate(254, (uintptr_t)irq_stub_254, selector, 0);
     idt_set_gate(255, (uintptr_t)irq_stub_255, selector, 0);
 

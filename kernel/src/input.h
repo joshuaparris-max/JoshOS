@@ -13,6 +13,17 @@ typedef enum {
 #define INPUT_MOD_CTRL  (1u << 1)
 #define INPUT_MOD_ALT   (1u << 2)
 
+#define INPUT_BUTTON_LEFT   (1u << 0)
+#define INPUT_BUTTON_RIGHT  (1u << 1)
+#define INPUT_BUTTON_MIDDLE (1u << 2)
+
+typedef enum {
+    INPUT_POINTER_MOVE = 0,
+    INPUT_POINTER_BUTTON_LEFT = 1,
+    INPUT_POINTER_BUTTON_RIGHT = 2,
+    INPUT_POINTER_BUTTON_MIDDLE = 3
+} input_pointer_code_t;
+
 typedef struct {
     input_event_type_t type;
     uint16_t code;
@@ -20,6 +31,8 @@ typedef struct {
     int32_t value_x;
     int32_t value_y;
     uint8_t pressed;
+    uint8_t repeat;
+    uint8_t buttons;
     char character;
 } input_event_t;
 

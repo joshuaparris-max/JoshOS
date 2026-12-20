@@ -3,6 +3,7 @@
 #include "timer.h"
 #include "userspace.h"
 #include "input.h"
+#include "input_repeat.h"
 #include "apic.h"
 #include "acpi.h"
 #include "boot.h"
@@ -14,6 +15,7 @@
 #include "heap.h"
 #include "interrupts.h"
 #include "keyboard.h"
+#include "mouse.h"
 #include "net.h"
 #include "net_stack.h"
 #include "pmm.h"
@@ -344,6 +346,15 @@ static __attribute__((noreturn)) void kernel_after_paging(void) {
     }
     serial_write("JOSHOS_KEYBOARD_IRQ_CONFIG_OK\n");
 
+    mouse_status_t mouse_status = mouse_init();
+    if (mouse_status == MOUSE_OK) {
+        serial_write("JOSHOS_MOUSE_IRQ_CONFIG_OK\n");
+    } else {
+        serial_write("JOSHOS_MOUSE_UNAVAILABLE\n");
+        serial_write(mouse_status_string(mouse_status));
+        serial_write("\n");
+    }
+
     gfx_init(&boot_context.framebuffer);
     desktop_layout_t layout = desktop_draw();
     shell_init(layout.terminal_x, layout.terminal_y, layout.terminal_w, layout.terminal_h,
@@ -388,24 +399,62 @@ static __attribute__((noreturn)) void kernel_after_paging(void) {
     power_reboot();
 #endif
 
+    input_repeat_state_t repeat_state;
+    input_repeat_init(
+        &repeat_state, timer_frequency_hz(), 500u, 50u);
+
     int keyboard_irq_proven = 0;
+    int input_key_proven = 0;
+    int input_repeat_proven = 0;
+    int input_pointer_proven = 0;
+    int input_button_proven = 0;
     for (;;) {
         e1000_poll();
+
+        uint64_t now = timer_ticks();
+        input_event_t repeat_event;
+        if (input_repeat_advance(&repeat_state, now, &repeat_event)) {
+            uint64_t interrupt_flags = interrupts_save_disable();
+            (void)input_push_isr(&repeat_event);
+            interrupts_restore(interrupt_flags);
+        }
 
         input_event_t event;
         int handled = 0;
         while (input_pop(&event)) {
             handled = 1;
-            if (event.type == INPUT_EVENT_KEY &&
-                event.pressed &&
-                event.character != 0) {
-                if (!keyboard_irq_proven &&
-                    event.character == 'a' &&
-                    keyboard_interrupt_count() != 0) {
-                    serial_write("JOSHOS_KEYBOARD_IRQ_OK\n");
-                    keyboard_irq_proven = 1;
+            if (event.type == INPUT_EVENT_KEY) {
+                if (!event.repeat) {
+                    input_repeat_handle_key(&repeat_state, &event, now);
                 }
-                shell_handle_key(event.character);
+                if (event.repeat && event.pressed &&
+                    !input_repeat_proven) {
+                    serial_write("JOSHOS_INPUT_REPEAT_OK\n");
+                    input_repeat_proven = 1;
+                }
+                if (event.pressed && event.character != 0) {
+                    if (!input_key_proven) {
+                        serial_write("JOSHOS_INPUT_KEY_OK\n");
+                        input_key_proven = 1;
+                    }
+                    if (!keyboard_irq_proven &&
+                        event.character == 'a' &&
+                        keyboard_interrupt_count() != 0) {
+                        serial_write("JOSHOS_KEYBOARD_IRQ_OK\n");
+                        keyboard_irq_proven = 1;
+                    }
+                    shell_handle_key(event.character);
+                }
+            } else if (event.type == INPUT_EVENT_POINTER) {
+                if (event.code == INPUT_POINTER_MOVE) {
+                    if (!input_pointer_proven) {
+                        serial_write("JOSHOS_INPUT_POINTER_OK\n");
+                        input_pointer_proven = 1;
+                    }
+                } else if (!input_button_proven) {
+                    serial_write("JOSHOS_INPUT_BUTTON_OK\n");
+                    input_button_proven = 1;
+                }
             }
         }
 
