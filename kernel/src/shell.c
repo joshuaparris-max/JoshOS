@@ -1,6 +1,6 @@
 #include "shell.h"
 #include "gfx.h"
-#include "keyboard.h"
+#include "power.h"
 
 #define MAX_LINES 18
 #define MAX_LINE 80
@@ -108,6 +108,7 @@ static void execute(void) {
         push("MEM    SHOW DETECTED MEMORY");
         push("CLEAR  CLEAR TERMINAL");
         push("ECHO   PRINT TEXT");
+        push("POWEROFF SHUT DOWN COMPUTER");
         push("REBOOT RESTART COMPUTER");
     } else if (equals(input, "about")) {
         push("JOSH OS 0.1 PRE-ALPHA");
@@ -127,10 +128,15 @@ static void execute(void) {
         push(line);
     } else if (equals(input, "clear")) {
         line_count = 0;
+    } else if (equals(input, "poweroff") ||
+               equals(input, "shutdown")) {
+        push("SHUTTING DOWN...");
+        render();
+        power_off();
     } else if (equals(input, "reboot")) {
         push("REBOOTING...");
         render();
-        keyboard_reboot();
+        power_reboot();
     } else if (starts_with(input, "echo ")) {
         push(input + 5);
     } else {

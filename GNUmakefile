@@ -8,6 +8,8 @@ DIVIDE_FAULT_IMAGE := JoshOS-divide-fault-test-x86_64
 PAGE_FAULT_IMAGE := JoshOS-page-fault-test-x86_64
 GP_FAULT_IMAGE := JoshOS-gp-fault-test-x86_64
 RING3_IMAGE := JoshOS-ring3-test-x86_64
+POWEROFF_IMAGE := JoshOS-poweroff-test-x86_64
+REBOOT_IMAGE := JoshOS-reboot-test-x86_64
 STORAGE_TEST_IMAGE := JoshOS-storage-test-x86_64
 STORAGE_TEST_DISK := storage-test.img
 NET_TEST_IMAGE := JoshOS-network-test-x86_64
@@ -15,7 +17,7 @@ LIMINE_VERSION := 12.9.0
 LIMINE_SHA256 := 84059c93b4ea03994af6d614654c7095291388850ea7b258d64f9263abde5557
 LIMINE_URL := https://github.com/Limine-Bootloader/Limine/releases/download/v$(LIMINE_VERSION)/limine-binary.tar.gz
 
-.PHONY: all kernel host-tests run smoke storage-smoke network-smoke keyboard-smoke fault-smoke ring3-smoke clean distclean
+.PHONY: all kernel host-tests run smoke storage-smoke network-smoke keyboard-smoke fault-smoke ring3-smoke power-smoke clean distclean
 all: $(IMAGE).iso
 
 limine-binary.tar.gz:
@@ -169,10 +171,22 @@ ring3-smoke: limine-binary/limine kernel/.deps-obtained limine.conf
 	$(MAKE) -C kernel clean
 	rm -f ring3-boot.log $(RING3_IMAGE).iso
 
+power-smoke: limine-binary/limine kernel/.deps-obtained limine.conf
+	$(MAKE) -C kernel clean
+	$(MAKE) IMAGE=$(POWEROFF_IMAGE) EXTRA_CPPFLAGS=-DJOSHOS_POWER_TEST_POWEROFF $(POWEROFF_IMAGE).iso
+	python3 kernel/tests/qemu_power_smoke.py poweroff $(POWEROFF_IMAGE).iso
+	rm -f $(POWEROFF_IMAGE).iso
+	$(MAKE) -C kernel clean
+	$(MAKE) IMAGE=$(REBOOT_IMAGE) EXTRA_CPPFLAGS=-DJOSHOS_POWER_TEST_REBOOT $(REBOOT_IMAGE).iso
+	python3 kernel/tests/qemu_power_smoke.py reboot $(REBOOT_IMAGE).iso
+	rm -f $(REBOOT_IMAGE).iso
+	$(MAKE) -C kernel clean
+	@echo "Josh OS ACPI power management smoke tests passed."
+
 clean:
 	$(MAKE) -C kernel clean
-	rm -rf iso_root boot.log storage-boot.log net-boot.log $(STORAGE_TEST_DISK) keyboard-smoke.log keyboard-smoke.monitor fault-boot.log divide-fault-boot.log page-fault-boot.log gp-fault-boot.log double-fault-boot.log ring3-boot.log $(IMAGE).iso $(STORAGE_TEST_IMAGE).iso $(NET_TEST_IMAGE).iso $(FAULT_IMAGE).iso $(DIVIDE_FAULT_IMAGE).iso $(PAGE_FAULT_IMAGE).iso $(GP_FAULT_IMAGE).iso $(DOUBLE_FAULT_IMAGE).iso $(RING3_IMAGE).iso
+	rm -rf iso_root boot.log storage-boot.log net-boot.log $(STORAGE_TEST_DISK) keyboard-smoke.log keyboard-smoke.monitor fault-boot.log divide-fault-boot.log page-fault-boot.log gp-fault-boot.log double-fault-boot.log ring3-boot.log power-smoke-*.log $(IMAGE).iso $(STORAGE_TEST_IMAGE).iso $(NET_TEST_IMAGE).iso $(FAULT_IMAGE).iso $(DIVIDE_FAULT_IMAGE).iso $(PAGE_FAULT_IMAGE).iso $(GP_FAULT_IMAGE).iso $(DOUBLE_FAULT_IMAGE).iso $(RING3_IMAGE).iso $(POWEROFF_IMAGE).iso $(REBOOT_IMAGE).iso
 
 distclean:
 	$(MAKE) -C kernel distclean
-	rm -rf iso_root boot.log storage-boot.log net-boot.log $(STORAGE_TEST_DISK) fault-boot.log divide-fault-boot.log page-fault-boot.log gp-fault-boot.log double-fault-boot.log $(IMAGE).iso $(STORAGE_TEST_IMAGE).iso $(NET_TEST_IMAGE).iso $(FAULT_IMAGE).iso $(DIVIDE_FAULT_IMAGE).iso $(PAGE_FAULT_IMAGE).iso $(GP_FAULT_IMAGE).iso $(DOUBLE_FAULT_IMAGE).iso limine-binary limine-binary.tar.gz
+	rm -rf iso_root boot.log storage-boot.log net-boot.log $(STORAGE_TEST_DISK) fault-boot.log divide-fault-boot.log page-fault-boot.log gp-fault-boot.log double-fault-boot.log ring3-boot.log power-smoke-*.log $(IMAGE).iso $(STORAGE_TEST_IMAGE).iso $(NET_TEST_IMAGE).iso $(FAULT_IMAGE).iso $(DIVIDE_FAULT_IMAGE).iso $(PAGE_FAULT_IMAGE).iso $(GP_FAULT_IMAGE).iso $(DOUBLE_FAULT_IMAGE).iso limine-binary limine-binary.tar.gz

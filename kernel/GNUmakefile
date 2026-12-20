@@ -76,6 +76,7 @@ HOST_TEST_NETDEV := obj-host/test_net
 HOST_TEST_NET_STACK := obj-host/test_net_stack
 HOST_TEST_SPINLOCK := obj-host/test_spinlock
 HOST_TEST_ACPI := obj-host/test_acpi
+HOST_TEST_POWER := obj-host/test_power
 HOST_TEST_APIC_ROUTE := obj-host/test_apic_route
 HOST_TEST_USER_ELF := obj-host/test_user_elf
 HOST_TEST_PCI := obj-host/test_pci
@@ -85,7 +86,7 @@ HOST_TEST_KEYBOARD := obj-host/test_keyboard_decode
 HOST_TEST_SMP := obj-host/test_smp_topology
 HOST_TEST_STORAGE := obj-host/test_storage
 HOST_TEST_VFS := obj-host/test_vfs
-HOST_TESTS := $(HOST_TEST_PANIC) $(HOST_TEST_BOOT) $(HOST_TEST_PMM) $(HOST_TEST_CPU) $(HOST_TEST_HEAP) $(HOST_TEST_NET) $(HOST_TEST_NETDEV) $(HOST_TEST_NET_STACK) $(HOST_TEST_SPINLOCK) $(HOST_TEST_ACPI) $(HOST_TEST_APIC_ROUTE) $(HOST_TEST_PCI) $(HOST_TEST_INPUT) $(HOST_TEST_TIMER) $(HOST_TEST_KEYBOARD) $(HOST_TEST_SMP) $(HOST_TEST_STORAGE) $(HOST_TEST_VFS) $(HOST_TEST_USER_ELF)
+HOST_TESTS := $(HOST_TEST_PANIC) $(HOST_TEST_BOOT) $(HOST_TEST_PMM) $(HOST_TEST_CPU) $(HOST_TEST_HEAP) $(HOST_TEST_NET) $(HOST_TEST_NETDEV) $(HOST_TEST_NET_STACK) $(HOST_TEST_SPINLOCK) $(HOST_TEST_ACPI) $(HOST_TEST_APIC_ROUTE) $(HOST_TEST_POWER) $(HOST_TEST_PCI) $(HOST_TEST_INPUT) $(HOST_TEST_TIMER) $(HOST_TEST_KEYBOARD) $(HOST_TEST_SMP) $(HOST_TEST_STORAGE) $(HOST_TEST_VFS) $(HOST_TEST_USER_ELF)
 
 .PHONY: all clean distclean host-tests FORCE
 all: bin/$(OUTPUT)
@@ -153,6 +154,10 @@ $(HOST_TEST_ACPI): tests/test_acpi.c src/acpi.c src/acpi.h src/boot.h
 	mkdir -p $(dir $@)
 	$(HOSTCC) $(HOST_CFLAGS) -I src tests/test_acpi.c src/acpi.c -o $@
 
+$(HOST_TEST_POWER): tests/test_power.c src/power.c src/power.h src/acpi.h
+	mkdir -p $(dir $@)
+	$(HOSTCC) $(HOST_CFLAGS) -I src tests/test_power.c src/power.c -o $@
+
 $(HOST_TEST_APIC_ROUTE): tests/test_apic_route.c src/apic_route.c src/apic.h src/acpi.h src/cpu.h
 	mkdir -p $(dir $@)
 	$(HOSTCC) $(HOST_CFLAGS) -I src tests/test_apic_route.c src/apic_route.c -o $@
@@ -204,6 +209,7 @@ host-tests: $(HOST_TESTS)
 	$(HOST_TEST_NET_STACK)
 	$(HOST_TEST_SPINLOCK)
 	$(HOST_TEST_ACPI)
+	$(HOST_TEST_POWER)
 	$(HOST_TEST_APIC_ROUTE)
 	$(HOST_TEST_USER_ELF)
 	$(HOST_TEST_PCI)
