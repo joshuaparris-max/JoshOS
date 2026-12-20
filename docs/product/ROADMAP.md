@@ -47,3 +47,6 @@ services.
 
 The kernel track is real engineering, but the usable desktop does not wait for
 it to reinvent every modern PC driver.
+
+## Cross-stage portfolio integration (2026-12-20)
+[Portfolio integration and remaining audit](PORTFOLIO_INTEGRATION.md) defines PORT-01–07 and maps existing capabilities to HW/UX/SIG tasks. Stage 0 prototypes reuse tested interaction patterns; Stage 1 consumes JoshHub/JoshMemory registry IDs and signed install manifests, adapts existing diagnostics and verifies approved app launch; Stage 2 promotes stable portable service contracts and opt-in adapters; Stage 3 ports those contracts to the native kernel, not Linux-specific binaries. Do not rebuild JoshHub, JoshMemory, ForgeGrid, AgentWitness, ParrisScan or the app catalogue inside JoshOS. These are proposed dependencies and separate product gates, not completed native phases.
