@@ -53,6 +53,13 @@ user_elf_status_t user_elf_segment(const void *image,
                                    size_t image_size,
                                    uint16_t load_index,
                                    user_elf_segment_t *segment_out);
+#define USER_ELF_PAGE_SIZE 4096u
+
+/* The image remains immutable. The caller supplies a separate kernel buffer
+ * and maps it only after success. Errors leave the buffer and flags intact. */
+user_elf_status_t user_elf_prepare_page(const void *image, size_t image_size,
+                                        uint64_t page_address, void *buffer,
+                                        size_t capacity, uint32_t *flags_out);
 const char *user_elf_status_string(user_elf_status_t status);
 
 #endif
