@@ -116,6 +116,8 @@ smoke: $(IMAGE).iso
 	grep -q 'JOSHOS_SMP_ONLINE_COUNT=0x0000000000000004' boot.log
 	grep -q JOSHOS_INTERRUPT_INPUT_READY boot.log
 	grep -q JOSHOS_BOOT_OK boot.log
+	grep -q JOSHOS_PCI_USER_AUTHORITY_OK boot.log
+	python3 kernel/tests/qemu_pci_matrix.py $(IMAGE).iso boot.log
 	@echo "Josh OS boot smoke test passed."
 
 storage-smoke: limine-binary/limine kernel/.deps-obtained limine.conf

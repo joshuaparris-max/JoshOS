@@ -35,7 +35,53 @@ owned_code:
     int $0x80
     cmpq $-1,%rax
     jne 9f
-    movq $1,%rax
+    /* A must be denied and B explicitly granted. The result is also
+       cross-checked against the console grant below. */
+    xorq %r13,%r13
+    movq $6,%rax
+    int $0x80
+    cmpq $-1,%rax
+    je 3f
+    testq %rax,%rax
+    jz 9f
+    movq %rax,%r14
+    movq $1,%r13
+    xorq %rdi,%rdi
+    leaq 16(%r12),%rsi
+    movq $7,%rax
+    int $0x80
+    cmpq $24,%rax
+    jne 9f
+    cmpw $0xffff,16(%r12)
+    je 9f
+    cmpb $0,31(%r12)
+    jne 9f
+    movq %r14,%rdi
+    leaq 16(%r12),%rsi
+    movq $7,%rax
+    int $0x80
+    cmpq $-1,%rax
+    jne 9f
+    xorq %rdi,%rdi
+    leaq owned_message(%rip),%rsi
+    movq $7,%rax
+    int $0x80
+    cmpq $-1,%rax
+    jne 9f
+    xorq %rdi,%rdi
+    movabsq $0x00007fffffffdfff,%rsi
+    movq $7,%rax
+    int $0x80
+    cmpq $-1,%rax
+    jne 9f
+    jmp 4f
+3:  xorq %rdi,%rdi
+    leaq 16(%r12),%rsi
+    movq $7,%rax
+    int $0x80
+    cmpq $-1,%rax
+    jne 9f
+4:  movq $1,%rax
     leaq owned_message(%rip),%rdi
     movq $(owned_message_end-owned_message),%rsi
     int $0x80
@@ -43,9 +89,13 @@ owned_code:
     je 1f
     cmpq $(owned_message_end-owned_message),%rax
     jne 9f
+    cmpq $1,%r13
+    jne 9f
     movq $0x22,%rdi
     jmp 2f
-1:  movq $0x11,%rdi
+1:  testq %r13,%r13
+    jnz 9f
+    movq $0x11,%rdi
     jmp 2f
 9:  movq $0xee,%rdi
 2:  movq $2,%rax

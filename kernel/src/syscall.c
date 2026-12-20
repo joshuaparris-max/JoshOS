@@ -3,6 +3,7 @@
 #include "paging.h"
 #include "user_copy.h"
 #include "process.h"
+#include "pci.h"
 #include "scheduler.h"
 #include "serial.h"
 #include <stdint.h>
@@ -109,6 +110,26 @@ void syscall_dispatch(syscall_frame_t *frame) {
             frame->rax = io_allowed(HANDLE_INPUT, HANDLE_QUERY) ?
                 input_dropped_events() : JOSH_SYS_ERROR;
             return;
+
+        case JOSH_SYS_PCI_COUNT:
+            frame->rax = process_current_has_right(HANDLE_PCI_INVENTORY, HANDLE_QUERY)
+                && !pci_inventory_truncated() ? pci_device_count() : JOSH_SYS_ERROR;
+            return;
+
+        case JOSH_SYS_PCI_READ: {
+            /* rdi=index, rsi=destination of exactly one 24-byte record.
+             * Authority and index are checked before any user copy. */
+            pci_inventory_record_t record;
+            if (!process_current_has_right(HANDLE_PCI_INVENTORY, HANDLE_QUERY) ||
+                pci_inventory_truncated() || frame->rdi >= pci_device_count() ||
+                !pci_inventory_read((uint32_t)frame->rdi, &record) ||
+                !user_copy_to(frame->rsi, &record, sizeof(record))) {
+                frame->rax = JOSH_SYS_ERROR;
+                return;
+            }
+            frame->rax = sizeof(record);
+            return;
+        }
 
         default:
             frame->rax = JOSH_SYS_ERROR;

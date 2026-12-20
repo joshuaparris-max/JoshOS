@@ -329,24 +329,23 @@ static int init_port(const boot_context_t *boot, uint32_t cap,
     return block_register(&disk->block, 0) == BLOCK_OK;
 }
 
-ahci_status_t ahci_probe(const boot_context_t *boot) {
+static ahci_status_t ahci_probe_once(const boot_context_t *boot) {
     if (!boot) return AHCI_BAD_ARGUMENT;
     disk_count = 0;
     int controller_found = 0;
 
     for (uint32_t i = 0; i < pci_device_count(); ++i) {
         const pci_device_t *device = pci_device_at(i);
-        if (!device || device->class_code != PCI_CLASS_MASS_STORAGE ||
-            device->subclass != PCI_SUBCLASS_SATA ||
-            device->prog_if != PCI_PROGIF_AHCI) continue;
+        if (pci_match_driver(device) != PCI_DRIVER_AHCI) continue;
         controller_found = 1;
 
-        pci_bar_t abar_bar;
-        if (pci_decode_bar(device, 5, &abar_bar) != PCI_OK ||
-            abar_bar.is_io || abar_bar.base == 0) continue;
+        pci_resource_t abar_bar;
+        if (pci_claim_mmio(device, PCI_DRIVER_AHCI, 5, offsetof(hba_mem_t, ports),
+                           &abar_bar) != PCI_OK) return AHCI_MMIO_ERROR;
         if (pci_enable_memory_busmaster(device) != PCI_OK) return AHCI_IO_ERROR;
 
-        void *mapped = paging_map_mmio(abar_bar.base, sizeof(hba_mem_t));
+        void *mapped = paging_map_mmio(abar_bar.base, abar_bar.size < sizeof(hba_mem_t) ?
+                                      abar_bar.size : sizeof(hba_mem_t));
         if (!mapped) return AHCI_MMIO_ERROR;
         volatile hba_mem_t *hba = mapped;
         hba->ghc |= AHCI_GHC_AE;
@@ -354,6 +353,9 @@ ahci_status_t ahci_probe(const boot_context_t *boot) {
 
         for (uint32_t port_index = 0; port_index < 32 && disk_count < AHCI_MAX_DISKS; ++port_index) {
             if (!(implemented & (1u << port_index))) continue;
+            if (!pci_resource_contains(&abar_bar,
+                    offsetof(hba_mem_t, ports) + port_index * sizeof(hba_port_t),
+                    sizeof(hba_port_t))) return AHCI_MMIO_ERROR;
             volatile hba_port_t *port = &hba->ports[port_index];
             if (!port_has_disk(port)) continue;
             if (init_port(boot, hba->cap, port, &disks[disk_count], disk_count)) disk_count++;
@@ -363,6 +365,17 @@ ahci_status_t ahci_probe(const boot_context_t *boot) {
     if (!controller_found) return AHCI_NO_CONTROLLER;
     if (disk_count == 0) return AHCI_NO_DISK;
     return AHCI_OK;
+}
+
+ahci_status_t ahci_probe(const boot_context_t *boot) {
+    static int attempted;
+    static ahci_status_t result;
+    if (!boot) return AHCI_BAD_ARGUMENT;
+    if (!attempted) {
+        attempted = 1;
+        result = ahci_probe_once(boot);
+    }
+    return result;
 }
 
 uint32_t ahci_disk_count(void) {

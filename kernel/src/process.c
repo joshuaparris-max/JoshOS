@@ -224,14 +224,16 @@ static process_status_t release_process_image(process_t *process) {
 }
 
 static process_status_t spawn_elf_bounded(const void *image, size_t size,
-    uint32_t console_rights, uint32_t input_rights, uint32_t frame_budget,
+    uint32_t console_rights, uint32_t input_rights, uint32_t inventory_rights,
+    uint32_t frame_budget,
     process_t **process_out) {
     if (!process_out) return PROCESS_BAD_ARGUMENT;
     *process_out = 0;
     uint64_t owner = scheduler_current_thread_id();
     if (!owner || (owner >> 32) || !image || !size) return PROCESS_BAD_ARGUMENT;
     if ((console_rights & ~HANDLE_WRITE) ||
-        (input_rights & ~(HANDLE_READ | HANDLE_QUERY))) return PROCESS_AUTHORITY_ERROR;
+        (input_rights & ~(HANDLE_READ | HANDLE_QUERY)) ||
+        (inventory_rights & ~HANDLE_QUERY)) return PROCESS_AUTHORITY_ERROR;
 
     user_elf_plan_t plan;
     if (user_elf_validate(image, size, &plan) != USER_ELF_OK)
@@ -309,7 +311,9 @@ static process_status_t spawn_elf_bounded(const void *image, size_t size,
         goto fail;
     }
     if ((console_rights && !handle_grant(&process->handles, HANDLE_CONSOLE, console_rights)) ||
-        (input_rights && !handle_grant(&process->handles, HANDLE_INPUT, input_rights))) {
+        (input_rights && !handle_grant(&process->handles, HANDLE_INPUT, input_rights)) ||
+        (inventory_rights && !handle_grant(&process->handles, HANDLE_PCI_INVENTORY,
+                                           inventory_rights))) {
         status = PROCESS_AUTHORITY_ERROR;
         goto fail;
     }
@@ -334,8 +338,16 @@ fail:
 
 process_status_t process_spawn_elf(const void *image, size_t size,
     uint32_t console_rights, uint32_t input_rights, process_t **process_out) {
-    return spawn_elf_bounded(image, size, console_rights, input_rights,
+    return spawn_elf_bounded(image, size, console_rights, input_rights, 0,
                              PROCESS_IMAGE_MAX_PAGES + 1u, process_out);
+}
+
+process_status_t process_spawn_elf_with_inventory(const void *image, size_t size,
+    uint32_t console_rights, uint32_t input_rights, uint32_t inventory_rights,
+    process_t **process_out) {
+    return spawn_elf_bounded(image, size, console_rights, input_rights,
+                             inventory_rights, PROCESS_IMAGE_MAX_PAGES + 1u,
+                             process_out);
 }
 
 paging_address_space_t *process_address_space(process_t *process) {
@@ -771,13 +783,14 @@ int process_elf_self_test(void) {
         PROCESS_AUTHORITY_ERROR || a) return 0;
     /* Allocation-budget failure after a code page has already been mapped
      * exercises the real rollback path without exhausting system RAM. */
-    if (spawn_elf_bounded(owned_elf_start, size, 0, 0, 1u, &a) !=
+    if (spawn_elf_bounded(owned_elf_start, size, 0, 0, 0, 1u, &a) !=
         PROCESS_NO_MEMORY || a || pmm_stats().allocated_frames != initial_frames ||
         process_live_count() != 0) return 0;
     serial_write("JOSHOS_ELF_ROLLBACK_OK\n");
 
     if (process_spawn_elf(owned_elf_start, size, 0, 0, &a) != PROCESS_OK ||
-        process_spawn_elf(owned_elf_start, size, HANDLE_WRITE, 0, &b) != PROCESS_OK ||
+        process_spawn_elf_with_inventory(owned_elf_start, size, HANDLE_WRITE, 0,
+                                         HANDLE_QUERY, &b) != PROCESS_OK ||
         process_live_count() != 2) return 0;
     paging_mapping_t ac, ad, abss, bc, bd, bbss, stack, guard;
     const uint64_t data = USER_CODE_BASE + 2u * PMM_PAGE_SIZE;
@@ -810,6 +823,7 @@ int process_elf_self_test(void) {
         pmm_stats().allocated_frames != initial_frames || process_live_count() != 0) return 0;
     serial_write("JOSHOS_OWNED_ELF_MULTISEGMENT_OK\n");
     serial_write("JOSHOS_PROCESS_AUTHORITY_OK\n");
+    serial_write("JOSHOS_PCI_USER_AUTHORITY_OK\n");
     return 1;
 }
 

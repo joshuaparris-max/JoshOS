@@ -5,13 +5,15 @@
 #include "input.h"
 
 #define JOSH_SYSCALL_ABI_MAJOR 0u
-#define JOSH_SYSCALL_ABI_MINOR 2u
+#define JOSH_SYSCALL_ABI_MINOR 3u
 
 #define JOSH_SYS_WRITE UINT64_C(1)
 #define JOSH_SYS_EXIT  UINT64_C(2)
 #define JOSH_SYS_GETPID UINT64_C(3)
 #define JOSH_SYS_INPUT_READ UINT64_C(4)
 #define JOSH_SYS_INPUT_DROPPED UINT64_C(5)
+#define JOSH_SYS_PCI_COUNT UINT64_C(6)
+#define JOSH_SYS_PCI_READ UINT64_C(7)
 
 /* ABI 0.2 legacy failure sentinel. Do not silently change return values. */
 #define JOSH_SYS_ERROR UINT64_MAX
