@@ -15,6 +15,8 @@ static uint64_t issue_token(void) {
 static uint32_t allowed_rights(handle_kind_t kind) {
     if (kind == HANDLE_CONSOLE) return HANDLE_WRITE;
     if (kind == HANDLE_INPUT) return HANDLE_READ | HANDLE_QUERY;
+    if (kind == HANDLE_WORKSPACE || kind == HANDLE_FILE) return HANDLE_READ | HANDLE_WRITE;
+    if (kind == HANDLE_PROGRAM) return HANDLE_EXEC;
     return 0;
 }
 void handle_reset(handle_table_t *table) {
@@ -22,14 +24,35 @@ void handle_reset(handle_table_t *table) {
     for (uint32_t i = 0; i < HANDLE_CAPACITY; ++i)
         table->entries[i] = (handle_entry_t){0};
 }
-uint64_t handle_grant(handle_table_t *table, handle_kind_t kind, uint32_t rights) {
+uint64_t handle_grant_object(handle_table_t *table, handle_kind_t kind, uint32_t rights, uint32_t object) {
     if (!table || !rights || (rights & ~allowed_rights(kind))) return 0;
     for (uint32_t i = 0; i < HANDLE_CAPACITY; ++i) {
         if (table->entries[i].token) continue;
         uint64_t token = issue_token();
         if (!token) return 0;
-        table->entries[i] = (handle_entry_t){token, kind, rights};
+        table->entries[i] = (handle_entry_t){token, kind, rights, object};
         return token;
+    }
+    return 0;
+}
+uint64_t handle_grant(handle_table_t *table, handle_kind_t kind, uint32_t rights) {
+    if (kind == HANDLE_FILE) return 0;
+    return handle_grant_object(table, kind, rights, 0);
+}
+int handle_lookup(const handle_table_t *table, uint64_t token, handle_entry_t *out) {
+    if (!table || !token || !out) return 0;
+    for (uint32_t i = 0; i < HANDLE_CAPACITY; ++i) {
+        if (table->entries[i].token != token) continue;
+        *out = table->entries[i];
+        return 1;
+    }
+    return 0;
+}
+uint64_t handle_find(const handle_table_t *table, handle_kind_t kind, uint32_t rights) {
+    if (!table || !rights || kind == HANDLE_FILE) return 0;
+    for (uint32_t i = 0; i < HANDLE_CAPACITY; ++i) {
+        const handle_entry_t *e = &table->entries[i];
+        if (e->token && e->kind == kind && (e->rights & rights) == rights) return e->token;
     }
     return 0;
 }
@@ -57,7 +80,7 @@ uint64_t handle_attenuate(handle_table_t *table, uint64_t source, uint32_t right
     for (uint32_t i = 0; i < HANDLE_CAPACITY; ++i) {
         handle_entry_t *entry = &table->entries[i];
         if (entry->token == source && (entry->rights & rights) == rights)
-            return handle_grant(table, entry->kind, rights);
+            return handle_grant_object(table, entry->kind, rights, entry->object);
     }
     return 0;
 }
