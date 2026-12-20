@@ -8,6 +8,7 @@ DIVIDE_FAULT_IMAGE := JoshOS-divide-fault-test-x86_64
 PAGE_FAULT_IMAGE := JoshOS-page-fault-test-x86_64
 GP_FAULT_IMAGE := JoshOS-gp-fault-test-x86_64
 RING3_IMAGE := JoshOS-ring3-test-x86_64
+RING3_INPUT_IMAGE := JoshOS-ring3-input-test-x86_64
 POWEROFF_IMAGE := JoshOS-poweroff-test-x86_64
 REBOOT_IMAGE := JoshOS-reboot-test-x86_64
 STORAGE_TEST_IMAGE := JoshOS-storage-test-x86_64
@@ -17,7 +18,7 @@ LIMINE_VERSION := 12.9.0
 LIMINE_SHA256 := 84059c93b4ea03994af6d614654c7095291388850ea7b258d64f9263abde5557
 LIMINE_URL := https://github.com/Limine-Bootloader/Limine/releases/download/v$(LIMINE_VERSION)/limine-binary.tar.gz
 
-.PHONY: all kernel host-tests run smoke storage-smoke network-smoke keyboard-smoke input-smoke fault-smoke ring3-smoke power-smoke clean distclean
+.PHONY: all kernel host-tests run smoke storage-smoke network-smoke keyboard-smoke input-smoke fault-smoke ring3-smoke ring3-input-smoke power-smoke clean distclean
 all: $(IMAGE).iso
 
 limine-binary.tar.gz:
@@ -179,6 +180,27 @@ ring3-smoke: limine-binary/limine kernel/.deps-obtained limine.conf
 	$(MAKE) -C kernel clean
 	rm -f ring3-boot.log $(RING3_IMAGE).iso
 
+ring3-input-smoke: limine-binary/limine kernel/.deps-obtained limine.conf
+	$(MAKE) -C kernel clean
+	$(MAKE) IMAGE=$(RING3_INPUT_IMAGE) EXTRA_CPPFLAGS="-DJOSHOS_RING3_TEST -DJOSHOS_RING3_INPUT_TEST" $(RING3_INPUT_IMAGE).iso
+	rm -f ring3-input-boot.log
+	-timeout 10s qemu-system-x86_64 -M q35 -m 256M -cdrom $(RING3_INPUT_IMAGE).iso -display none -serial stdio -no-reboot > ring3-input-boot.log 2>&1
+	cat ring3-input-boot.log
+	grep -q JOSHOS_SCHEDULER_OK ring3-input-boot.log
+	grep -q JOSHOS_ADDRESS_SPACE_LIFECYCLE_OK ring3-input-boot.log
+	grep -q JOSHOS_GUARDED_USER_KERNEL_STACK_OK ring3-input-boot.log
+	grep -q JOSHOS_USER_ELF_LOADED ring3-input-boot.log
+	grep -q JOSHOS_USER_PAGING_OK ring3-input-boot.log
+	grep -q JOSHOS_RING3_ENTER ring3-input-boot.log
+	grep -q JOSHOS_RING3_SYSCALL_OK ring3-input-boot.log
+	grep -q JOSHOS_USERSPACE_HELLO ring3-input-boot.log
+	grep -q JOSHOS_USERSPACE_INPUT_OK ring3-input-boot.log
+	grep -q 'JOSHOS_USERSPACE_EXIT_STATUS=0x0000000000000000' ring3-input-boot.log
+	grep -q JOSHOS_USERSPACE_EXIT_OK ring3-input-boot.log
+	@echo "Josh OS Ring 3 input API smoke test passed."
+	$(MAKE) -C kernel clean
+	rm -f ring3-input-boot.log $(RING3_INPUT_IMAGE).iso
+
 power-smoke: limine-binary/limine kernel/.deps-obtained limine.conf
 	$(MAKE) -C kernel clean
 	$(MAKE) IMAGE=$(POWEROFF_IMAGE) EXTRA_CPPFLAGS=-DJOSHOS_POWER_TEST_POWEROFF $(POWEROFF_IMAGE).iso
@@ -193,8 +215,8 @@ power-smoke: limine-binary/limine kernel/.deps-obtained limine.conf
 
 clean:
 	$(MAKE) -C kernel clean
-	rm -rf iso_root boot.log storage-boot.log net-boot.log $(STORAGE_TEST_DISK) keyboard-smoke.log keyboard-smoke.monitor input-smoke.log input-smoke.monitor fault-boot.log divide-fault-boot.log page-fault-boot.log gp-fault-boot.log double-fault-boot.log ring3-boot.log power-smoke-*.log $(IMAGE).iso $(STORAGE_TEST_IMAGE).iso $(NET_TEST_IMAGE).iso $(FAULT_IMAGE).iso $(DIVIDE_FAULT_IMAGE).iso $(PAGE_FAULT_IMAGE).iso $(GP_FAULT_IMAGE).iso $(DOUBLE_FAULT_IMAGE).iso $(RING3_IMAGE).iso $(POWEROFF_IMAGE).iso $(REBOOT_IMAGE).iso
+	rm -rf iso_root boot.log storage-boot.log net-boot.log $(STORAGE_TEST_DISK) keyboard-smoke.log keyboard-smoke.monitor input-smoke.log input-smoke.monitor fault-boot.log divide-fault-boot.log page-fault-boot.log gp-fault-boot.log double-fault-boot.log ring3-boot.log ring3-input-boot.log power-smoke-*.log $(IMAGE).iso $(STORAGE_TEST_IMAGE).iso $(NET_TEST_IMAGE).iso $(FAULT_IMAGE).iso $(DIVIDE_FAULT_IMAGE).iso $(PAGE_FAULT_IMAGE).iso $(GP_FAULT_IMAGE).iso $(DOUBLE_FAULT_IMAGE).iso $(RING3_IMAGE).iso $(RING3_INPUT_IMAGE).iso $(POWEROFF_IMAGE).iso $(REBOOT_IMAGE).iso
 
 distclean:
 	$(MAKE) -C kernel distclean
-	rm -rf iso_root boot.log storage-boot.log net-boot.log $(STORAGE_TEST_DISK) input-smoke.log input-smoke.monitor fault-boot.log divide-fault-boot.log page-fault-boot.log gp-fault-boot.log double-fault-boot.log ring3-boot.log power-smoke-*.log $(IMAGE).iso $(STORAGE_TEST_IMAGE).iso $(NET_TEST_IMAGE).iso $(FAULT_IMAGE).iso $(DIVIDE_FAULT_IMAGE).iso $(PAGE_FAULT_IMAGE).iso $(GP_FAULT_IMAGE).iso $(DOUBLE_FAULT_IMAGE).iso limine-binary limine-binary.tar.gz
+	rm -rf iso_root boot.log storage-boot.log net-boot.log $(STORAGE_TEST_DISK) input-smoke.log input-smoke.monitor fault-boot.log divide-fault-boot.log page-fault-boot.log gp-fault-boot.log double-fault-boot.log ring3-boot.log ring3-input-boot.log power-smoke-*.log $(IMAGE).iso $(STORAGE_TEST_IMAGE).iso $(NET_TEST_IMAGE).iso $(FAULT_IMAGE).iso $(DIVIDE_FAULT_IMAGE).iso $(PAGE_FAULT_IMAGE).iso $(GP_FAULT_IMAGE).iso $(DOUBLE_FAULT_IMAGE).iso limine-binary limine-binary.tar.gz

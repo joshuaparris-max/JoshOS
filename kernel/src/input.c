@@ -1,6 +1,5 @@
 #include "input.h"
 
-#define INPUT_QUEUE_CAPACITY 128u
 #define INPUT_QUEUE_MASK (INPUT_QUEUE_CAPACITY - 1u)
 
 _Static_assert(
@@ -54,6 +53,15 @@ int input_pop(input_event_t *event) {
         __ATOMIC_RELEASE
     );
     return 1;
+}
+
+uint64_t input_pop_batch(input_event_t *events, uint64_t capacity) {
+    if (!events) return 0;
+    uint64_t count = 0;
+    while (count < capacity && input_pop(&events[count])) {
+        ++count;
+    }
+    return count;
 }
 
 uint64_t input_dropped_events(void) {

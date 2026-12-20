@@ -35,6 +35,55 @@ user_probe_start:
     testq %rax, %rax
     jz 1f
 
+#ifdef JOSHOS_RING3_INPUT_TEST
+    subq $64, %rsp
+    movq %rsp, %rdi
+    movq $2, %rsi
+    movq $4, %rax
+    int $0x80
+    cmpq $2, %rax
+    jne 1f
+
+    movq %rsp, %rdi
+    cmpl $1, 0(%rdi)
+    jne 1f
+    cmpl $2, 20(%rdi)
+    jne 1f
+
+    movq $5, %rax
+    int $0x80
+    cmpq $2, %rax
+    jne 1f
+
+    movq %rsp, %rdi
+    xorq %rsi, %rsi
+    movq $4, %rax
+    int $0x80
+    testq %rax, %rax
+    jne 1f
+
+    movq $0x1000, %rdi
+    movq $1, %rsi
+    movq $4, %rax
+    int $0x80
+    cmpq $-1, %rax
+    jne 1f
+
+    movq %rsp, %rdi
+    movq $1, %rsi
+    movq $4, %rax
+    int $0x80
+    cmpq $1, %rax
+    jne 1f
+
+    leaq user_probe_input_message(%rip), %rdi
+    movq $(user_probe_input_message_end-user_probe_input_message), %rsi
+    movq $1, %rax
+    int $0x80
+    cmpq $(user_probe_input_message_end-user_probe_input_message), %rax
+    jne 1f
+#endif
+
     movq $2, %rax
     xorq %rdi, %rdi
     int $0x80
@@ -49,6 +98,11 @@ user_probe_start:
 user_probe_message:
     .ascii "JOSHOS_USERSPACE_HELLO\n"
 user_probe_message_end:
+#ifdef JOSHOS_RING3_INPUT_TEST
+user_probe_input_message:
+    .ascii "JOSHOS_USERSPACE_INPUT_OK\n"
+user_probe_input_message_end:
+#endif
 user_probe_end:
 user_elf_probe_end:
 

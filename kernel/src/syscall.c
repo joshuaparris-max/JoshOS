@@ -49,6 +49,32 @@ void syscall_dispatch(syscall_frame_t *frame) {
             frame->rax = scheduler_current_thread_id();
             return;
 
+        case JOSH_SYS_INPUT_READ: {
+            if (frame->rsi > JOSH_INPUT_MAX_BATCH) {
+                frame->rax = UINT64_MAX;
+                return;
+            }
+            if (frame->rsi == 0) {
+                frame->rax = 0;
+                return;
+            }
+            uint64_t bytes = frame->rsi * (uint64_t)sizeof(input_event_t);
+            uint64_t root = cpu_read_cr3() & CR3_ADDRESS_MASK;
+            if (frame->rdi == 0 ||
+                !paging_user_range_accessible(
+                    root, frame->rdi, bytes, 1)) {
+                frame->rax = UINT64_MAX;
+                return;
+            }
+            frame->rax = input_pop_batch(
+                (input_event_t *)(uintptr_t)frame->rdi, frame->rsi);
+            return;
+        }
+
+        case JOSH_SYS_INPUT_DROPPED:
+            frame->rax = input_dropped_events();
+            return;
+
         default:
             frame->rax = UINT64_MAX;
             return;
