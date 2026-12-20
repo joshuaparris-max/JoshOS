@@ -33,8 +33,7 @@ jobs:
         uses: actions/checkout@v5
         with:
           repository: Parris-Tech-Services/JoshBIOS
-          # Coordinated Phase 0 producer revision; switch to main after its verified merge.
-          ref: 4684f9fee028d718da202e9c4be08df7f02b05e9
+          ref: main
           path: abi-producer
           persist-credentials: false
       - name: Install toolchain and VM dependencies
@@ -50,16 +49,28 @@ jobs:
           git rev-parse HEAD > abi-evidence/kernel-source.txt
           git -C abi-producer rev-parse HEAD > abi-evidence/loader-source.txt
           sha256sum /usr/share/OVMF/OVMF_CODE_4M.fd > abi-evidence/uefi-firmware.sha256
+          bios=/usr/share/seabios/bios-256k.bin
+          if [ ! -s "$bios" ]; then bios=/usr/share/qemu/bios-256k.bin; fi
+          test -s "$bios"
+          echo "QEMU_BIOS=$bios" >> "$GITHUB_ENV"
+          sha256sum "$bios" > abi-evidence/bios-firmware.sha256
           dpkg-query -W seabios qemu-system-x86 ovmf > abi-evidence/reference-firmware-packages.txt
           sha256sum limine-binary/limine-bios.sys limine-binary/BOOTX64.EFI > abi-evidence/limine-artifacts.sha256
           sha256sum kernel/bin/kernel > abi-evidence/kernel.sha256
           sha256sum JoshOS-0.1-x86_64.iso > abi-evidence/iso.sha256
+          xorriso -osirrox on -indev JoshOS-0.1-x86_64.iso -extract /boot/kernel abi-evidence/iso-kernel.elf
+          cmp kernel/bin/kernel abi-evidence/iso-kernel.elf
+          sha256sum abi-evidence/iso-kernel.elf > abi-evidence/iso-kernel.sha256
+          rm abi-evidence/iso-kernel.elf
+          objcopy --dump-section .rodata.user_probe=abi-evidence/embedded-probe.elf kernel/obj/src/user_probe.o abi-evidence/probe-object.o
+          sha256sum abi-evidence/embedded-probe.elf > abi-evidence/embedded-userspace.sha256
+          rm abi-evidence/embedded-probe.elf abi-evidence/probe-object.o
       - name: Limine BIOS and UEFI
         run: |
           set -euo pipefail
           cp /usr/share/OVMF/OVMF_VARS_4M.fd abi-evidence/OVMF_VARS.fd
           status=0
-          timeout 20s qemu-system-x86_64 -M q35 -smp 2 -m 256M -cdrom JoshOS-0.1-x86_64.iso -nic user,model=e1000 -display none -serial stdio -monitor none -no-reboot > abi-evidence/limine-bios.log 2>&1 || status=$?
+          timeout 20s qemu-system-x86_64 -M q35 -smp 2 -m 256M -bios "$QEMU_BIOS" -cdrom JoshOS-0.1-x86_64.iso -nic user,model=e1000 -display none -serial stdio -monitor none -no-reboot > abi-evidence/limine-bios.log 2>&1 || status=$?
           test "$status" -eq 0 -o "$status" -eq 124
           status=0
           timeout 25s qemu-system-x86_64 -M q35 -smp 2 -m 256M -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=abi-evidence/OVMF_VARS.fd -cdrom JoshOS-0.1-x86_64.iso -nic user,model=e1000 -display none -serial stdio -monitor none -no-reboot > abi-evidence/limine-uefi.log 2>&1 || status=$?
@@ -79,6 +90,12 @@ jobs:
           make -C abi-producer JOSHOS_KERNEL="$PWD/kernel/bin/kernel" bridge-smoke
           make -C abi-producer JOSHOS_KERNEL="$PWD/kernel/bin/kernel" uefi-smoke
           sha256sum -c abi-evidence/kernel.sha256
+          mcopy -i 'abi-producer/build/joshbios-joshos.img@@1048576' ::/BOOT/JOSH/KERNEL.ELF abi-evidence/bios-kernel.elf
+          mcopy -i abi-producer/build/joshuefi.img ::/EFI/JOSH/KERNEL.ELF abi-evidence/uefi-kernel.elf
+          cmp kernel/bin/kernel abi-evidence/bios-kernel.elf
+          cmp kernel/bin/kernel abi-evidence/uefi-kernel.elf
+          sha256sum abi-evidence/bios-kernel.elf abi-evidence/uefi-kernel.elf > abi-evidence/media-kernels.sha256
+          rm abi-evidence/bios-kernel.elf abi-evidence/uefi-kernel.elf
           cp abi-producer/build/bridge.log abi-evidence/josh-bios.log
           cp abi-producer/build/uefi.log abi-evidence/josh-uefi.log
           for log in abi-evidence/josh-bios.log abi-evidence/josh-uefi.log; do
