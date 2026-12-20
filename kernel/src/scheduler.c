@@ -30,7 +30,7 @@ typedef struct {
 static scheduler_cpu_t schedulers[SMP_MAX_CPUS + 1u];
 static scheduler_cpu_t *scheduler_local(void) {
     const smp_cpu_info_t *cpu = smp_current_cpu();
-    if (!cpu || cpu->state == SMP_CPU_BSP_ONLINE) return &schedulers[0];
+    if (!cpu || __atomic_load_n(&cpu->state, __ATOMIC_RELAXED) == SMP_CPU_BSP_ONLINE) return &schedulers[0];
     return &schedulers[cpu->logical_index + 1u];
 }
 static uint64_t scheduler_bootstrap_id(void) {

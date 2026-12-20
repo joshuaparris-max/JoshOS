@@ -370,6 +370,10 @@ static __attribute__((noreturn)) void kernel_after_paging(void) {
         halt_forever();
     }
     serial_write("JOSHOS_IPI_OK\n");
+    if (!smp_start_and_test()) {
+        serial_write("JOSHOS_ERROR_SMP_RUNTIME\n");
+        halt_forever();
+    }
     serial_write("JOSHOS_INTERRUPT_INPUT_READY\n");
 
 #ifdef JOSHOS_NET_TEST

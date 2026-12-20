@@ -55,6 +55,7 @@ uint32_t smp_online_cpu_count(void);
 const smp_cpu_info_t *smp_cpu(uint32_t index);
 const smp_cpu_info_t *smp_current_cpu(void);
 int smp_self_ipi_test(void);
+int smp_start_and_test(void);
 const char *smp_status_string(smp_status_t status);
 
 #endif
