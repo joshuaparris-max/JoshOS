@@ -47,6 +47,7 @@ class SafeGraphicsSmokeTests(unittest.TestCase):
             for name, body in {
                 "qemu-system-x86_64": QEMU,
                 "7z": SEVEN_ZIP,
+                "mkfs.ext4": "#!/bin/sh\nexit 0\n",
             }.items():
                 path = mock / name
                 path.write_text(body)
@@ -78,6 +79,7 @@ class SafeGraphicsSmokeTests(unittest.TestCase):
         self.assertIn("safe-graphics-boot: complete", completed.stdout)
         self.assertIn("josh.safegraphics=1", args)
         self.assertIn("archisosearchuuid=2026-12-20-08-30-00", args)
+        self.assertIn("if=virtio", args)
         self.assertNotIn("nomodeset", args)
         self.assertNotIn("JOSHOS_GRAPHICS_WARNING", args)
 

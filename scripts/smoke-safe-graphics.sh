@@ -2,7 +2,7 @@
 set -euo pipefail
 iso="${1:?pass the product live ISO}"
 [[ -f "$iso" ]] || { echo "ISO not found: $iso" >&2; exit 2; }
-for tool in qemu-system-x86_64 7z; do
+for tool in qemu-system-x86_64 7z mkfs.ext4; do
   command -v "$tool" >/dev/null || { echo "Required tool not found: $tool" >&2; exit 2; }
 done
 
@@ -65,6 +65,12 @@ timeout_seconds="${JOSH_SAFE_GRAPHICS_TIMEOUT:-300}"
   exit 2
 }
 
+# The acceptance desktop test checks persistent-home wiring after the Wayland
+# terminal marker. Attach the same disposable JOSH-DATA disk as smoke-wayland
+# so a missing test disk cannot turn a graphics pass into a harness failure.
+truncate -s 1G "$tmp/home"
+mkfs.ext4 -q -L JOSH-DATA "$tmp/home"
+
 log="out/safe-graphics.log"
 console="out/safe-graphics-console.log"
 : >"$log"
@@ -73,6 +79,7 @@ qemu-system-x86_64 -machine q35 "${accel[@]}" -smp "$cpus" -m 4096 \
   -kernel "$kernel" -initrd "$initrd" \
   -append "archisobasedir=arch archisosearchuuid=$archiso_uuid josh.safegraphics=1 console=ttyS0,115200 console=tty0" \
   -drive "file=$iso,media=cdrom,readonly=on" \
+  -drive "file=$tmp/home,format=raw,if=virtio" \
   -smbios type=1,manufacturer=QEMU,product=JoshOS-Acceptance \
   -nic user,model=e1000 -vga virtio -display none \
   -serial "file:$console" -serial "file:$log" \
