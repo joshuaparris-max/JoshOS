@@ -1,0 +1,88 @@
+name: Boot ABI conformance matrix
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'kernel/src/boot*'
+      - 'kernel/src/josh_boot_protocol.h'
+      - 'kernel/tests/test_boot_josh.c'
+      - 'kernel/tests/check_boot_wire.py'
+      - '.github/workflows/boot-abi.yml'
+  pull_request:
+    paths:
+      - 'kernel/src/boot*'
+      - 'kernel/src/josh_boot_protocol.h'
+      - 'kernel/tests/test_boot_josh.c'
+      - 'kernel/tests/check_boot_wire.py'
+      - '.github/workflows/boot-abi.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  conformance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Checkout bootloader producer
+        uses: actions/checkout@v5
+        with:
+          repository: Parris-Tech-Services/JoshBIOS
+          path: abi-producer
+          persist-credentials: false
+      - name: Install toolchain and VM dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld gcc make xorriso qemu-system-x86 ovmf mtools curl git
+      - name: Compare exact headers and shared fixtures
+        run: python3 kernel/tests/check_boot_wire.py abi-producer
+      - name: Build single kernel and record source revisions
+        run: |
+          make
+          mkdir -p abi-evidence
+          git rev-parse HEAD > abi-evidence/kernel-source.txt
+          git -C abi-producer rev-parse HEAD > abi-evidence/loader-source.txt
+          sha256sum kernel/bin/kernel > abi-evidence/kernel.sha256
+          sha256sum JoshOS-0.1-x86_64.iso > abi-evidence/iso.sha256
+      - name: Limine BIOS and UEFI
+        run: |
+          set -euo pipefail
+          cp /usr/share/OVMF/OVMF_VARS_4M.fd abi-evidence/OVMF_VARS.fd
+          status=0
+          timeout 20s qemu-system-x86_64 -M q35 -smp 2 -m 256M -cdrom JoshOS-0.1-x86_64.iso -nic user,model=e1000 -display none -serial stdio -monitor none -no-reboot > abi-evidence/limine-bios.log 2>&1 || status=$?
+          test "$status" -eq 0 -o "$status" -eq 124
+          status=0
+          timeout 25s qemu-system-x86_64 -M q35 -smp 2 -m 256M -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=abi-evidence/OVMF_VARS.fd -cdrom JoshOS-0.1-x86_64.iso -nic user,model=e1000 -display none -serial stdio -monitor none -no-reboot > abi-evidence/limine-uefi.log 2>&1 || status=$?
+          test "$status" -eq 0 -o "$status" -eq 124
+          for log in abi-evidence/limine-bios.log abi-evidence/limine-uefi.log; do
+            grep -Fx JOSHOS_BOOT_ADAPTER_OK "$log"
+            grep -Fx JOSHOS_BOOT_OK "$log"
+          done
+      - name: JoshBootloader BIOS and UEFI with same kernel
+        run: |
+          set -euo pipefail
+          make -C abi-producer host-tests
+          make -C abi-producer JOSHOS_KERNEL="$PWD/kernel/bin/kernel" bridge-smoke
+          make -C abi-producer JOSHOS_KERNEL="$PWD/kernel/bin/kernel" uefi-smoke
+          sha256sum -c abi-evidence/kernel.sha256
+          cp abi-producer/build/bridge.log abi-evidence/josh-bios.log
+          cp abi-producer/build/uefi.log abi-evidence/josh-uefi.log
+          sha256sum abi-producer/build/stage2.bin abi-producer/build/BOOTX64.EFI abi-producer/build/joshbios-joshos.img abi-producer/build/joshuefi.img > abi-evidence/producer-artifacts.sha256
+          printf '%s\n' 'Four boot paths passed with one kernel SHA-256.' > abi-evidence/VERIFIED.txt
+      - name: Retain logs even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: boot-abi-conformance
+          path: |
+            abi-evidence/*.txt
+            abi-evidence/*.sha256
+            abi-evidence/*.log
+            abi-producer/build/bridge.log
+            abi-producer/build/uefi.log
+          if-no-files-found: warn
