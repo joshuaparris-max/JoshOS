@@ -21,6 +21,7 @@ static uint64_t fault_tops[SMP_MAX_CPUS];
 static uint64_t trampoline_phys;
 static uint32_t work_epoch;
 static uint32_t release_work;
+static uint32_t echo_target = UINT32_MAX;
 typedef struct {
     uint64_t frame;
     uintptr_t allocation;
@@ -117,7 +118,6 @@ static __attribute__((noreturn)) void smp_ap_entry(uint32_t index) {
             while (!__atomic_load_n(&release_work, __ATOMIC_ACQUIRE))
                 __asm__ volatile ("pause");
             (void)work_finish(index);
-            (void)apic_send_ipi(cpu_infos[bsp_index].apic_id, SMP_IPI_VECTOR);
         } else {
             __asm__ volatile ("sti; hlt" ::: "memory");
         }
@@ -171,6 +171,9 @@ static void smp_ipi_interrupt(uint8_t vector, void *context) {
         if (cpu_infos[i].apic_id == local_id) {
             __atomic_add_fetch(
                 &cpu_infos[i].ipi_count, 1u, __ATOMIC_RELAXED);
+            if (i != bsp_index &&
+                __atomic_load_n(&echo_target, __ATOMIC_ACQUIRE) == i)
+                (void)apic_send_ipi(cpu_infos[bsp_index].apic_id, SMP_IPI_VECTOR);
             return;
         }
     }
@@ -300,6 +303,24 @@ int smp_start_and_test(void) {
     if (smp_online_cpu_count() != cpu_count) return 0;
     serial_write("JOSHOS_SMP_AP_STARTUP_OK\n");
 
+    /* Serialize round trips: the same APIC vector may coalesce if multiple
+     * APs send it to the BSP simultaneously. Test each AP individually. */
+    for (uint32_t i = 0; i < cpu_count; ++i) {
+        if (i == bsp_index) continue;
+        uint64_t before_ap = __atomic_load_n(&cpu_infos[i].ipi_count, __ATOMIC_RELAXED);
+        uint64_t before_bsp = __atomic_load_n(&cpu_infos[bsp_index].ipi_count, __ATOMIC_RELAXED);
+        __atomic_store_n(&echo_target, i, __ATOMIC_RELEASE);
+        if (apic_send_ipi(cpu_infos[i].apic_id, SMP_IPI_VECTOR) != APIC_OK) return 0;
+        uint64_t echo_deadline = timer_now_ns() + UINT64_C(1000000000);
+        while ((__atomic_load_n(&cpu_infos[i].ipi_count, __ATOMIC_RELAXED) == before_ap ||
+                __atomic_load_n(&cpu_infos[bsp_index].ipi_count, __ATOMIC_RELAXED) == before_bsp) &&
+               timer_now_ns() < echo_deadline) __asm__ volatile ("hlt");
+        __atomic_store_n(&echo_target, UINT32_MAX, __ATOMIC_RELEASE);
+        if (__atomic_load_n(&cpu_infos[i].ipi_count, __ATOMIC_RELAXED) == before_ap ||
+            __atomic_load_n(&cpu_infos[bsp_index].ipi_count, __ATOMIC_RELAXED) == before_bsp) return 0;
+    }
+    serial_write("JOSHOS_SMP_CROSS_CPU_IPI_OK\n");
+
     pmm_stats_t pmm_before = pmm_stats();
     heap_stats_t heap_before = heap_stats();
     uint64_t ipi_before[SMP_MAX_CPUS];
@@ -336,13 +357,6 @@ int smp_start_and_test(void) {
                timer_now_ns() < deadline) __asm__ volatile ("hlt");
         if (!__atomic_load_n(&work[i].done, __ATOMIC_ACQUIRE) || !work[i].ok) ok = 0;
     }
-    /* APs send completion IPIs back to the BSP. Require receipt on each
-     * distinct AP as well as all AP-to-BSP acknowledgements. */
-    while (__atomic_load_n(&cpu_infos[bsp_index].ipi_count, __ATOMIC_RELAXED) -
-           ipi_before[bsp_index] < cpu_count - 1u && timer_now_ns() < deadline)
-        __asm__ volatile ("hlt");
-    if (__atomic_load_n(&cpu_infos[bsp_index].ipi_count, __ATOMIC_RELAXED) -
-        ipi_before[bsp_index] < cpu_count - 1u) ok = 0;
     for (uint32_t i = 0; i < cpu_count; ++i)
         if (i != bsp_index &&
             __atomic_load_n(&cpu_infos[i].ipi_count, __ATOMIC_RELAXED) <= ipi_before[i]) ok = 0;
@@ -357,7 +371,6 @@ int smp_start_and_test(void) {
           (heap_after.total_region_bytes - heap_before.total_region_bytes) / PMM_PAGE_SIZE)
         ok = 0;
     if (!ok) return 0;
-    serial_write("JOSHOS_SMP_CROSS_CPU_IPI_OK\n");
     serial_write("JOSHOS_SMP_ALLOCATOR_SCHEDULER_OK\n");
     serial_write("JOSHOS_SMP_INDEPENDENT_WORK_OK\n");
     serial_write("JOSHOS_SMP_ONLINE_COUNT=");
