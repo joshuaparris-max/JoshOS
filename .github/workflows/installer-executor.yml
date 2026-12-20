@@ -1,0 +1,70 @@
+name: Installer Executor Evidence
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main, integration/wayland-firefox-live]
+    paths:
+      - '.github/workflows/installer-executor.yml'
+      - 'scripts/installer-executor.py'
+      - 'tests/test_installer_executor.py'
+      - 'tests/fixtures/installer/**'
+      - 'iso/overlay/usr/local/lib/josh-os/installer-planner.py'
+      - 'tests/test_installer_planner.py'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/installer-executor.yml'
+      - 'scripts/installer-executor.py'
+      - 'tests/test_installer_executor.py'
+      - 'tests/fixtures/installer/**'
+      - 'iso/overlay/usr/local/lib/josh-os/installer-planner.py'
+      - 'tests/test_installer_planner.py'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: josh-os-installer-executor-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  installer-executor:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Install disposable-image tooling
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            dosfstools e2fsprogs mtools qemu-utils util-linux
+
+      - name: Verify required tools
+        run: |
+          for tool in qemu-img sfdisk mke2fs mkfs.fat mcopy mtype debugfs e2fsck dd; do
+            command -v "$tool" || { echo "missing required tool: $tool" >&2; exit 1; }
+          done
+
+      - name: Run guardrail and disposable-image tests
+        env:
+          JOSH_INSTALLER_REQUIRE_INTEGRATION: '1'
+          JOSH_INSTALLER_EVIDENCE_DIR: ${{ runner.temp }}/installer-executor-evidence
+        run: |
+          mkdir -p "$JOSH_INSTALLER_EVIDENCE_DIR"
+          python -m unittest tests/test_installer_executor.py -v
+          if [ -f "$JOSH_INSTALLER_EVIDENCE_DIR/evidence.txt" ]; then
+            cat "$JOSH_INSTALLER_EVIDENCE_DIR/evidence.txt" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload installer executor evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: joshos-installer-executor-evidence
+          path: ${{ runner.temp }}/installer-executor-evidence/
+          if-no-files-found: warn
+          retention-days: 7
