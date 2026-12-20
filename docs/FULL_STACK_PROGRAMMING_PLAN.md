@@ -23,7 +23,7 @@ The ambition is to push the Josh-owned boundary downward over time without compr
 
 ## Progress checklist — all 38 phases
 
-**Evidence checkpoint: 20 December 2026.** **6/38 phases fully checked; 142/465 phase subtasks checked.** These are task counts, not percentages of engineering effort. Phase boxes now close only when every listed required subtask is checked; earlier first-milestone successes remain recorded in their nested tasks (including phases 1 and 11). Checked subtasks retain the detailed roadmap's recorded status or cite verified evidence. Unchecked includes partial, not yet implemented, and not yet reconciled; it does not imply that no code exists. Existing original task IDs are preserved; Pn.xx are stable master checklist references, not new duplicate engineering work. Use the linked source roadmaps for detailed requirements and keep this consolidated checklist reconciled with them. Physical validation is separate from QEMU. Phase 37 is optional. Product and integration gates below are separate and are not included in the phase subtask count.
+**Evidence checkpoint: 20 December 2026.** **6/38 phases fully checked; 146/465 phase subtasks checked.** These are task counts, not percentages of engineering effort. Phase boxes now close only when every listed required subtask is checked; earlier first-milestone successes remain recorded in their nested tasks (including phases 1 and 11). Checked subtasks retain the detailed roadmap's recorded status or cite verified evidence. Unchecked includes partial, not yet implemented, and not yet reconciled; it does not imply that no code exists. Existing original task IDs are preserved; Pn.xx are stable master checklist references, not new duplicate engineering work. Use the linked source roadmaps for detailed requirements and keep this consolidated checklist reconciled with them. Physical validation is separate from QEMU. Phase 37 is optional. Product and integration gates below are separate and are not included in the phase subtask count.
 
 ### Contracts and boot
 
@@ -269,7 +269,7 @@ The ambition is to push the Josh-owned boundary downward over time without compr
 
 ### Devices, installation and security
 
-- [ ] **Phase 18 — Networking:** NIC → Ethernet → ARP → IPv4 → DHCP → DNS → TCP. Protocol codecs, loopback, e1000 bring-up, ARP cache/routing state and live ICMP exist; DHCP, DNS and TCP end-to-end tests remain. The QEMU e1000 path is verified live by [network smoke CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50598890173). **Detailed tasks:** [Kernel K14](KERNEL_ROADMAP.md).
+- [ ] **Phase 18 — Networking:** NIC → Ethernet → ARP → IPv4 → DHCP → DNS → TCP. Protocol codecs, loopback, e1000 bring-up, ARP cache/routing state and live ICMP exist; DHCP, DNS and TCP end-to-end tests remain. The QEMU e1000 path is verified live by [network smoke CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50599182575). **Detailed tasks:** [Kernel K14](KERNEL_ROADMAP.md).
   - **Subtasks: 14/21 checked.** Source: [Kernel roadmap](KERNEL_ROADMAP.md) K14.
   - [x] **P18.01** — network device abstraction.
   - [x] **P18.02** — loopback device + live kernel self-test.
