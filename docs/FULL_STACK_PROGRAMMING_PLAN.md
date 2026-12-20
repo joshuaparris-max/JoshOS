@@ -321,11 +321,11 @@ The ambition is to push the Josh-owned boundary downward over time without compr
   - [ ] **P21.06** — **UN-20261024-152-0370** laptop lid/battery model later.
   - [ ] **P21.07** — **UN-20261024-152-0371** wake events.
   - [x] **P21.08** — Verify controlled shutdown and reboot in QEMU; test suspend/resume on supported hardware separately. — Shutdown and reboot verified in disposable QEMU runs with retained `power-smoke-*.log` evidence ([run 50598935677](https://github.com/joshuaparris-max/JoshOS/actions/runs/50598935677)); suspend/resume on supported hardware remains open under P21.05.
-- [ ] **Phase 22 — Installer:** Disk installation. Partial — a read-only target-definition, inventory and approval planner is merged; partition/filesystem execution, bootloader installation and first-boot proof remain. **Detailed tasks:** [Product roadmap](product/ROADMAP.md), [Power-on-to-desktop roadmap](POWER_ON_TO_DESKTOP_ROADMAP.md).
+- [ ] **Phase 22 — Installer:** Disk installation. Partial — a read-only target-definition, inventory and approval planner plus a guarded disposable-image executor for partition/filesystem creation and marker installation are merged; full OS payload installation, bootloader installation and first-boot proof remain. **Detailed tasks:** [Product roadmap](product/ROADMAP.md), [Power-on-to-desktop roadmap](POWER_ON_TO_DESKTOP_ROADMAP.md).
   - **Subtasks: 2/7 checked.** Source: [Product roadmap](product/ROADMAP.md); [Product experience roadmap](product/OS_EXPERIENCE_ROADMAP.md) P5/P10.
   - [x] **P22.01** — Define explicit supported installation targets, minimum space and boot mode. — planner validation (GPT/MBR vs UEFI/legacy, 20 GiB root minimum, 512 MiB ESP) in [product CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50598721953)
   - [x] **P22.02** — Build read-only disk inventory and explicit user approval for the exact target; never assume or erase the host disk. — read-only lsblk/fixture inventory, live-device and removable refusal, explicit reuse gates; no execution path
-  - [ ] **P22.03** — Implement partition/filesystem creation and verified installation onto a disposable VM disk.
+  - [ ] **P22.03** — Implement partition/filesystem creation and verified installation onto a disposable VM disk. — Guarded disposable-image execution verified GPT ESP+ext4 creation and marker installation (PR #58, [CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50600851699)); full OS payload and boot remain.
   - [ ] **P22.04** — Install bootloader and boot entry for supported BIOS/UEFI modes.
   - [ ] **P22.05** — Verify first boot with USB removed, account/session setup and persistence.
   - [ ] **P22.06** — Test interrupted installation, non-destructive recovery and rollback.
