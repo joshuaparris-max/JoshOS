@@ -379,13 +379,15 @@ The product track can mature its compositor model on Linux first; the kernel tra
 
 ## K18 — Power management
 
-- [ ] **UN-20261024-152-0365** ACPI discovery/parsing;
-- [ ] **UN-20261024-152-0366** clean power-off;
-- [ ] **UN-20261024-152-0367** reboot paths;
+- [x] **UN-20261024-152-0365** ACPI discovery/parsing;
+- [x] **UN-20261024-152-0366** clean power-off;
+- [x] **UN-20261024-152-0367** reboot paths;
 - [ ] **UN-20261024-152-0368** CPU idle;
 - [ ] **UN-20261024-152-0369** suspend/resume design;
 - [ ] **UN-20261024-152-0370** laptop lid/battery model later;
 - [ ] **UN-20261024-152-0371** wake events.
+
+The native kernel now parses MADT, FADT power fields and a bounded DSDT `_S5` package. PR #50 adds PM1 S5 power-off, an FADT reset-register reboot path with an 8042 fallback, host fixtures, and disposable shutdown/reboot QEMU tests. The verified QEMU logs show `JOSHOS_ACPI_FADT_OK`, `JOSHOS_ACPI_S5_OK`, `JOSHOS_ACPI_RESET_OK`, `JOSHOS_POWEROFF_REQUEST` and `JOSHOS_REBOOT_REQUEST`/`JOSHOS_REBOOT_ACPI`; the VM exits after each request ([run 50598935677](https://github.com/joshuaparris-max/JoshOS/actions/runs/50598935677)). Scope: the `_S5` scan is not a general AML evaluator; reset-register support is System I/O, 8-bit; memory reset and unsupported registers use the 8042 fallback; no physical hardware is claimed. CPU idle, suspend/resume, lid/battery and wake events remain open.
 
 Suspend/resume should be treated as a system-wide checkpoint/restore problem, not one ACPI call.
 

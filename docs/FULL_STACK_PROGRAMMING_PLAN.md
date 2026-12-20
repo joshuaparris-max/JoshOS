@@ -23,7 +23,7 @@ The ambition is to push the Josh-owned boundary downward over time without compr
 
 ## Progress checklist — all 38 phases
 
-**Evidence checkpoint: 20 December 2026.** **7/38 phases fully checked; 150/465 phase subtasks checked.** These are task counts, not percentages of engineering effort. Phase boxes now close only when every listed required subtask is checked; earlier first-milestone successes remain recorded in their nested tasks (including phases 1 and 11). Checked subtasks retain the detailed roadmap's recorded status or cite verified evidence. Unchecked includes partial, not yet implemented, and not yet reconciled; it does not imply that no code exists. Existing original task IDs are preserved; Pn.xx are stable master checklist references, not new duplicate engineering work. Use the linked source roadmaps for detailed requirements and keep this consolidated checklist reconciled with them. Physical validation is separate from QEMU. Phase 37 is optional. Product and integration gates below are separate and are not included in the phase subtask count.
+**Evidence checkpoint: 20 December 2026.** **7/38 phases fully checked; 154/465 phase subtasks checked.** These are task counts, not percentages of engineering effort. Phase boxes now close only when every listed required subtask is checked; earlier first-milestone successes remain recorded in their nested tasks (including phases 1 and 11). Checked subtasks retain the detailed roadmap's recorded status or cite verified evidence. Unchecked includes partial, not yet implemented, and not yet reconciled; it does not imply that no code exists. Existing original task IDs are preserved; Pn.xx are stable master checklist references, not new duplicate engineering work. Use the linked source roadmaps for detailed requirements and keep this consolidated checklist reconciled with them. Physical validation is separate from QEMU. Phase 37 is optional. Product and integration gates below are separate and are not included in the phase subtask count.
 
 ### Contracts and boot
 
@@ -311,16 +311,16 @@ The ambition is to push the Josh-owned boundary downward over time without compr
   - [ ] **P20.04** — **UN-20261024-152-0358** mixer/service in userspace where practical.
   - [ ] **P20.05** — **UN-20261024-152-0359** real hardware expansion later.
   - [ ] **P20.06** — Verify PCM playback through native audio service with a real virtual device.
-- [ ] **Phase 21 — Power management:** ACPI parsing + shutdown/reboot. Native ACPI shutdown/reboot and power-state tests remain. **Detailed tasks:** [Kernel K18](KERNEL_ROADMAP.md).
-  - **Subtasks: 0/8 checked.** Source: [Kernel roadmap](KERNEL_ROADMAP.md) K18.
-  - [ ] **P21.01** — **UN-20261024-152-0365** ACPI discovery/parsing.
-  - [ ] **P21.02** — **UN-20261024-152-0366** clean power-off.
-  - [ ] **P21.03** — **UN-20261024-152-0367** reboot paths.
+- [ ] **Phase 21 — Power management:** ACPI parsing + shutdown/reboot. ACPI S5 power-off and FADT reset-register reboot are verified in QEMU; CPU idle and suspend/resume remain. **Detailed tasks:** [Kernel K18](KERNEL_ROADMAP.md).
+  - **Subtasks: 4/8 checked.** Source: [Kernel roadmap](KERNEL_ROADMAP.md) K18.
+  - [x] **P21.01** — **UN-20261024-152-0365** ACPI discovery/parsing. — MADT, FADT power fields and a bounded DSDT `_S5` package parse; host fixtures cover FADT/S5 and absent/malformed fallbacks ([test_acpi.c](../kernel/tests/test_acpi.c), [PR #50](https://github.com/joshuaparris-max/JoshOS/pull/50)). Not a general AML evaluator.
+  - [x] **P21.02** — **UN-20261024-152-0366** clean power-off. — PM1 S5 power-off verified in a disposable QEMU VM; host tests cover the two-phase PM1a/PM1b write sequence ([run 50598935677](https://github.com/joshuaparris-max/JoshOS/actions/runs/50598935677)).
+  - [x] **P21.03** — **UN-20261024-152-0367** reboot paths. — FADT reset-register reboot verified in QEMU, with the 8042 path retained as documented fallback; host tests cover reset-register writes ([PR #50](https://github.com/joshuaparris-max/JoshOS/pull/50)).
   - [ ] **P21.04** — **UN-20261024-152-0368** CPU idle.
   - [ ] **P21.05** — **UN-20261024-152-0369** suspend/resume design.
   - [ ] **P21.06** — **UN-20261024-152-0370** laptop lid/battery model later.
   - [ ] **P21.07** — **UN-20261024-152-0371** wake events.
-  - [ ] **P21.08** — Verify controlled shutdown and reboot in QEMU; test suspend/resume on supported hardware separately.
+  - [x] **P21.08** — Verify controlled shutdown and reboot in QEMU; test suspend/resume on supported hardware separately. — Shutdown and reboot verified in disposable QEMU runs with retained `power-smoke-*.log` evidence ([run 50598935677](https://github.com/joshuaparris-max/JoshOS/actions/runs/50598935677)); suspend/resume on supported hardware remains open under P21.05.
 - [ ] **Phase 22 — Installer:** Disk installation. Partial — a read-only target-definition, inventory and approval planner is merged; partition/filesystem execution, bootloader installation and first-boot proof remain. **Detailed tasks:** [Product roadmap](product/ROADMAP.md), [Power-on-to-desktop roadmap](POWER_ON_TO_DESKTOP_ROADMAP.md).
   - **Subtasks: 2/7 checked.** Source: [Product roadmap](product/ROADMAP.md); [Product experience roadmap](product/OS_EXPERIENCE_ROADMAP.md) P5/P10.
   - [x] **P22.01** — Define explicit supported installation targets, minimum space and boot mode. — planner validation (GPT/MBR vs UEFI/legacy, 20 GiB root minimum, 512 MiB ESP) in [product CI](https://github.com/joshuaparris-max/JoshOS/actions/runs/50598721953)
