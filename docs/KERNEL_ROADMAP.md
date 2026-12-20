@@ -189,7 +189,7 @@ GitHub Actions run `35407321192` required `JOSHOS_SMP_MULTICPU_OK`, `JOSHOS_PERC
 
 ## K7 — Device discovery and driver framework
 
-See the [authoritative Phase 8 checklist](FULL_STACK_PROGRAMMING_PLAN.md#master-checklist) for live task states and the [PCI device model contract](PCI_DEVICE_MODEL.md) for ABI, resource and ownership boundaries.
+See the [authoritative Phase 8 checklist](FULL_STACK_PROGRAMMING_PLAN.md) for live task states and the [PCI device model contract](PCI_DEVICE_MODEL.md) for ABI, resource and ownership boundaries.
 
 - **UN-20261024-152-0177** PCI/PCIe enumeration; native segment-0 BDF inventory.
 - **UN-20261024-152-0178** BAR parsing; 32-/64-bit continuation and PIO validation.
