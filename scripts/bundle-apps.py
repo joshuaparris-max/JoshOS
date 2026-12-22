@@ -114,7 +114,9 @@ def validate_lock(lock):
         _text(app.get("name"), "app name")
         _repo(app.get("repo"), "app repo")
         _sha(app.get("commit"), "app commit")
-        _text(app.get("licence"), "app licence")
+        licence = _text(app.get("licence"), "app licence")
+        if licence not in {"MIT", "ISC"}:
+            raise ValueError(f"unreviewed licence for {app_id}: {licence}")
         classification = app.get("classification")
         if classification not in CLASSIFICATIONS:
             raise ValueError(f"unknown classification for {app_id}")
@@ -127,8 +129,8 @@ def validate_lock(lock):
             raise ValueError(f"invalid or duplicate port for {app_id}")
         ports.add(port)
         files = _mapping(app.get("files"), "app files")
-        if not {"LICENSE", "index.html"} <= files.keys():
-            raise ValueError(f"missing redistribution notice or entry point: {app_id}")
+        if "index.html" not in files or not ({"LICENSE", "package.json"} & files.keys()):
+            raise ValueError(f"missing licence evidence or entry point: {app_id}")
         for filename, blob in files.items():
             if not safe_filename(filename):
                 raise ValueError(f"invalid app filename: {filename!r}")
@@ -209,8 +211,17 @@ def main(root, edition="complete"):
             data = download(f'https://raw.githubusercontent.com/{app["repo"]}/{app["commit"]}/{filename}', blob)
             if filename == "index.html":
                 data = sanitise_html(data)
-            if filename == "LICENSE" and not data.startswith(b"MIT License"):
-                raise ValueError("unreviewed licence")
+            if filename == "LICENSE":
+                expected = b"ISC License" if app["licence"] == "ISC" else b"MIT License"
+                if not data.startswith(expected):
+                    raise ValueError("licence file does not match declared licence")
+            if filename == "package.json":
+                try:
+                    declared = json.loads(data).get("license")
+                except (TypeError, ValueError):
+                    raise ValueError("unreadable package licence declaration")
+                if declared != app["licence"]:
+                    raise ValueError("package licence declaration mismatch")
             target = folder / filename
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)

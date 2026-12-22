@@ -35,6 +35,9 @@ findmnt -M /home/josh
 stage=offline-apps
 echo "JOSHOS_STAGE $stage"
 timeout 90s python /usr/local/lib/josh-os/offline-apps --probe
+stage=offline-games
+echo "JOSHOS_STAGE $stage"
+timeout 330s node /usr/local/lib/josh-os/offline-apps-acceptance
 stage=https
 echo "JOSHOS_STAGE $stage"
 deadline=$((SECONDS + 120))
