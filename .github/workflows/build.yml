@@ -9,12 +9,24 @@ on:
       - 'GNUmakefile'
       - 'limine.conf'
       - 'kernel/**'
+      - 'scripts/installer-executor.py'
+      - 'tests/test_installer_executor.py'
+      - 'tests/test_installer_boot.py'
+      - 'tests/fixtures/installer/**'
+      - 'iso/overlay/usr/local/lib/josh-os/installer-planner.py'
+      - 'tests/test_installer_planner.py'
   pull_request:
     paths:
       - '.github/workflows/build.yml'
       - 'GNUmakefile'
       - 'limine.conf'
       - 'kernel/**'
+      - 'scripts/installer-executor.py'
+      - 'tests/test_installer_executor.py'
+      - 'tests/test_installer_boot.py'
+      - 'tests/fixtures/installer/**'
+      - 'iso/overlay/usr/local/lib/josh-os/installer-planner.py'
+      - 'tests/test_installer_planner.py'
   workflow_dispatch:
 
 permissions:
@@ -143,8 +155,73 @@ jobs:
             JoshOS-0.1-x86_64.iso.sha256
           if-no-files-found: error
 
-  publish-release:
+  installer-boot:
     needs: build-and-boot
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Download boot-tested native ISO
+        uses: actions/download-artifact@v4
+        with:
+          name: JoshOS-0.1-x86_64
+          path: native-iso
+
+      - name: Install disposable-image and UEFI VM dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            dosfstools e2fsprogs mtools ovmf qemu-system-x86 qemu-utils util-linux xorriso
+
+      - name: Verify native ISO and extract boot artifacts
+        run: |
+          set -euo pipefail
+          cd native-iso
+          sha256sum -c JoshOS-0.1-x86_64.iso.sha256
+          cd ..
+          test -f native-iso/JoshOS-0.1-x86_64.iso
+          mkdir -p boot-artifacts
+          xorriso -osirrox on -indev native-iso/JoshOS-0.1-x86_64.iso \
+            -extract /EFI/BOOT/BOOTX64.EFI boot-artifacts/BOOTX64.EFI
+          xorriso -osirrox on -indev native-iso/JoshOS-0.1-x86_64.iso \
+            -extract /boot/limine/limine.conf boot-artifacts/limine.conf
+          xorriso -osirrox on -indev native-iso/JoshOS-0.1-x86_64.iso \
+            -extract /boot/kernel boot-artifacts/kernel
+          sha256sum boot-artifacts/BOOTX64.EFI boot-artifacts/limine.conf \
+            boot-artifacts/kernel | tee boot-artifacts/SHA256SUMS
+
+      - name: Guarded UEFI bootloader install and QEMU first boot
+        env:
+          JOSH_INSTALLER_REQUIRE_BOOT: '1'
+          JOSH_BOOT_ARTIFACT_EFI: ${{ github.workspace }}/boot-artifacts/BOOTX64.EFI
+          JOSH_BOOT_ARTIFACT_CONFIG: ${{ github.workspace }}/boot-artifacts/limine.conf
+          JOSH_BOOT_ARTIFACT_KERNEL: ${{ github.workspace }}/boot-artifacts/kernel
+          JOSH_BOOT_EXPECTED_SOURCE: ${{ github.sha }}
+          JOSH_BOOT_EVIDENCE_DIR: ${{ runner.temp }}/installer-boot-evidence
+        run: |
+          mkdir -p "$JOSH_BOOT_EVIDENCE_DIR"
+          python -m unittest tests/test_installer_boot.py -v
+          if [ -f "$JOSH_BOOT_EVIDENCE_DIR/evidence.txt" ]; then
+            cat "$JOSH_BOOT_EVIDENCE_DIR/evidence.txt" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload installer boot evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: joshos-installer-boot-evidence
+          path: |
+            ${{ runner.temp }}/installer-boot-evidence/
+            boot-artifacts/SHA256SUMS
+          if-no-files-found: warn
+          retention-days: 7
+
+  publish-release:
+    needs: [build-and-boot, installer-boot]
     if: startsWith(github.ref, 'refs/tags/native-v')
     runs-on: ubuntu-latest
     timeout-minutes: 10
